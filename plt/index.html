@@ -178,7 +178,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   <div class="wrap">
     <div class="brand">
       <span class="badge gac" aria-hidden="true">PLT</span>
-      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.0</span></div></div>
+      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.1</span></div></div>
       <button class="reload" id="reloadBtn" type="button" aria-label="Muat semula">↻</button>
     </div>
     <p class="sub">Tampal skrip, tekan Mula. Skrip bergulir di atas skrin, dekat kamera, jadi mata nampak pandang penonton. Lepas rakam, anda dapat fail sari kata <b style="color:var(--gold)">.srt</b> sekali.</p>
@@ -472,7 +472,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     if (!v || !v.blob) return;
     $('restoreInfo').textContent = fmtTime(v.dur || 0) + ', ' + fmtMB(v.blob.size) + ', ' + new Date(v.at).toLocaleString('ms-MY', { dateStyle: 'short', timeStyle: 'short' });
     $('restore').hidden = false;
-    $('restoreBtn').onclick = () => { S.mime = v.mime; S.ext = v.ext; S.res = v.res || ''; openReview(v.blob, v.dur || 0, v.at, v.cues || []); };
+    $('restoreBtn').onclick = () => { S.mime = v.mime; S.ext = v.ext; S.res = v.res || ''; openReview(v.blob, v.dur || 0, v.at, v.cues || [], v.src); };
     $('restoreDrop').onclick = () => { idb.clear(); $('restore').hidden = true; };
   }
   idb.get().then(showBackup);
@@ -681,6 +681,9 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
         for (let i = 0; i < buf.length; i++) { const a = Math.abs(buf[i]); if (a > pk) pk = a; }
         if (pk > lvl) lvl = pk;                                  // louder: follow at once
         else if (pk > lvl * 0.25) lvl = Math.max(0.008, lvl * 0.97);   // quieter speech: settle down slowly
+        // speech bursts for the SRT: sound above ~15% of the speech peak; gaps under 0.3 s stay inside one burst
+        if (pk > Math.max(0.005, lvl * 0.15)) { const t = performance.now(), c = S.speech[S.speech.length - 1];
+          if (c && t - c.b <= 300) c.b = t; else S.speech.push({ a: t, b: t }); }
         const want = Math.min(32, Math.max(1, 0.25 / lvl));
         // turning DOWN is fast (no loud burst), turning UP is slow (no pumping in pauses)
         gain.gain.setTargetAtTime(want, ac.currentTime, want < gain.gain.value ? 0.03 : 0.5);
@@ -692,6 +695,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   }
   async function startRec() {
     // the audio context must start inside the tap itself (iPhone rule), before anything is awaited
+    S.speech = [];
     try { S.ac = S.ac || new (window.AudioContext || window.webkitAudioContext)(); S.ac.resume(); } catch { S.ac = null; }
     if (!S.stream) { const ok = await openCamera(); if (!ok) return; }
     $('rec').disabled = true;
@@ -732,10 +736,12 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     // wider camera mode (user saw more of the room on the 2nd take until he refreshed). Same stream = same framing.
     wakeOff();
     const at = Date.now();
-    const cues = buildCues(S.starts || [], S.sentTexts || [], dur);
-    const bak = { blob, dur, at, mime: S.mime, ext: S.ext, res: S.res, cues };
+    const segs = cleanSegs((S.speech || []).map(x => ({ a: Math.max(0, (x.a - S.t0) / 1000 - 0.04), b: (x.b - S.t0) / 1000 + 0.06 })));
+    let cues = buildCuesAudio(S.starts || [], S.sentTexts || [], segs, dur), src = 'suara';
+    if (!cues) { cues = buildCues(S.starts || [], S.sentTexts || [], dur); src = 'skrol'; }
+    const bak = { blob, dur, at, mime: S.mime, ext: S.ext, res: S.res, cues, src };
     idb.put(bak).then(ok => ok ? showBackup(bak) : toast('Sandaran gagal (storan telefon mungkin penuh). Simpan video ini sekarang, jangan tutup halaman.', 8000));
-    openReview(blob, dur, at, cues);
+    openReview(blob, dur, at, cues, src);
   }
   $('rec').onclick = () => { if (S.rec) stopRec(); else startRec(); };
   document.addEventListener('visibilitychange', () => {
@@ -748,8 +754,8 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     const d = new Date(at), p = n => String(n).padStart(2, '0');
     return `rakaman_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${S.ext}`;
   }
-  function openReview(blob, dur, at, cues) {
-    S.cues = cues || []; S.off = 0; renderSrtCard();
+  function openReview(blob, dur, at, cues, src) {
+    S.cues = cues || []; S.src = src; S.off = 0; renderSrtCard();
     S.blob = blob; S.at = at; S.dur = dur; S.small = null; resetSmall();
     if (S.url) URL.revokeObjectURL(S.url);
     S.url = URL.createObjectURL(blob);
@@ -787,6 +793,69 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     }
     return out;
   }
+  // Timing from the voice: the speech bursts (cleaned) form one "speaking timeline"; the script is spread over it by
+  // letter count, so pauses, stops and a slower or faster pace than the scroll do not move the captions.
+  // A sentence start snaps to a burst start when one is within 0.6 s. Returns null when the sound is not usable.
+  function cleanSegs(raw) {
+    const out = [];
+    for (const g of raw) { if (g.b - g.a < 0.12) continue; const l = out[out.length - 1]; if (l && g.a - l.b < 0.3) l.b = g.b; else out.push({ a: g.a, b: g.b }); }
+    return out;
+  }
+  const wt = t => Math.max(1, (t.match(/[A-Za-z0-9]/g) || []).length);
+  function buildCuesAudio(starts, texts, segs, dur) {
+    if (!segs || !segs.length || !texts.length) return null;
+    const D = segs.reduce((a, g) => a + g.b - g.a, 0); if (D < 1.5) return null;
+    const total = texts.reduce((a, t) => a + wt(t), 0), got = texts.slice(0, starts.length).reduce((a, t) => a + wt(t), 0);
+    // the whole script was normally read; if the scroll stopped early and that gives a speaking rate that is more believable, use only that part
+    const ok = r => r > 7 && r < 28, near = r => Math.abs(Math.log(r / 14));
+    let used = texts, W = total;
+    if (!ok(total / D) || (got && ok(got / D) && near(got / D) < near(total / D) - 0.3)) { if (got && ok(got / D)) { used = texts.slice(0, starts.length); W = got; } else return null; }
+    const cs = []; let acc = 0; for (const g of segs) { cs.push(acc); acc += g.b - g.a; }
+    const mapAt = (x, endSide) => { for (let k = 0; k < segs.length; k++) { const e = cs[k] + segs[k].b - segs[k].a; if (endSide ? x <= e + 1e-9 : x < e) return segs[k].a + Math.max(0, x - cs[k]); } return segs[segs.length - 1].b; };
+    // Sentence boundaries: a path through the speaking timeline. A boundary prefers a pause (a burst start, free);
+    // inside a burst it is possible but costs 0.9 s. Each sentence should last about its letter share (rate W/D).
+    const n = used.length, ex = used.map(t => wt(t) * D / W);
+    const P = [{ x: 0, pen: 0 }];
+    for (let k = 1; k < segs.length; k++) P.push({ x: cs[k], pen: 0 });
+    for (let x = 0.25; x < D - 0.1; x += 0.25) if (!P.some(q => Math.abs(q.x - x) < 0.15)) P.push({ x, pen: 0.9 });
+    P.sort((u, v) => u.x - v.x);
+    const bnd = [0];   // boundary i = start of sentence i, in speech time; bnd[n] = D
+    if (n > 1) {
+      const f = [], from = [];
+      f[1] = P.map((q, j) => (j === 0 ? Infinity : q.pen + Math.abs(q.x - ex[0]))); from[1] = P.map(() => 0);
+      for (let i = 2; i < n; i++) {
+        f[i] = new Array(P.length).fill(Infinity); from[i] = new Array(P.length).fill(-1);
+        for (let j = 1; j < P.length; j++) for (let jp = 1; jp < j; jp++) {
+          if (f[i - 1][jp] === Infinity) continue;
+          const c = f[i - 1][jp] + P[j].pen + Math.abs(P[j].x - P[jp].x - ex[i - 1]);
+          if (c < f[i][j]) { f[i][j] = c; from[i][j] = jp; }
+        }
+      }
+      let bj = -1, bc = Infinity;
+      for (let j = 1; j < P.length; j++) { const c = f[n - 1][j] + Math.abs(D - P[j].x - ex[n - 1]); if (c < bc) { bc = c; bj = j; } }
+      if (bj < 0) return null;
+      const idx = [];
+      for (let i = n - 1, j = bj; i >= 1; i--) { idx[i] = j; j = from[i][j]; }
+      for (let i = 1; i < n; i++) bnd.push(P[idx[i]].x);
+    }
+    bnd.push(D);
+    // text-based lengths are only +-0.5 s accurate; a real pause that close is better evidence: snap the boundary onto it
+    for (let i = 1; i < n; i++) { let best = null; for (let k = 1; k < segs.length; k++) if (Math.abs(cs[k] - bnd[i]) <= 0.8 && (best === null || Math.abs(cs[k] - bnd[i]) < Math.abs(best - bnd[i]))) best = cs[k]; if (best !== null && best > bnd[i - 1] && best < bnd[i + 1]) bnd[i] = best; }
+    const out = []; let prevEnd = 0;
+    used.forEach((t, i) => {
+      const words = t.match(/\S+/g) || [], parts = words.length > 14 ? Math.ceil(words.length / 11) : 1;
+      let a = 0;
+      for (let k = 0; k < parts; k++) {
+        const bb = Math.round(words.length * (k + 1) / parts), x0 = bnd[i] + (bnd[i + 1] - bnd[i]) * a / words.length, x1 = bnd[i] + (bnd[i + 1] - bnd[i]) * bb / words.length;
+        const s0 = Math.max(mapAt(x0, false), prevEnd); let e0 = mapAt(x1, true) + 0.1;
+        if (e0 < s0 + 0.3) e0 = s0 + 0.3;
+        out.push({ s: s0, e: Math.min(e0, dur), t: words.slice(a, bb).join(' ') }); prevEnd = Math.min(e0, dur); a = bb;
+      }
+    });
+    // a caption never overlaps the next one
+    for (let i = 0; i + 1 < out.length; i++) if (out[i].e > out[i + 1].s) out[i].e = Math.max(out[i].s + 0.2, out[i + 1].s - 0.02);
+    return out.filter(c => c.e > c.s);
+  }
   const srtTime = x => { x = Math.max(0, x); const ms = Math.round(x * 1000), p = (n, l = 2) => String(n).padStart(l, '0');
     return p(Math.floor(ms / 3600000)) + ':' + p(Math.floor(ms / 60000) % 60) + ':' + p(Math.floor(ms / 1000) % 60) + ',' + p(ms % 1000, 3); };
   function srtText() {
@@ -795,7 +864,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   }
   function renderSrtCard() {
     $('srtCard').hidden = !S.cues.length;
-    $('srtN').textContent = S.cues.length + ' caption';
+    $('srtN').textContent = S.cues.length + ' caption · ikut ' + (S.src === 'suara' ? 'suara' : 'skrol');
     $('offV').textContent = (S.off >= 0 ? '+' : '−') + Math.abs(S.off).toFixed(2) + 's';
     updateCap();
   }
@@ -810,7 +879,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   $('offM').onclick = () => { S.off = Math.round((S.off - 0.25) * 100) / 100; renderSrtCard(); };
   $('offP').onclick = () => { S.off = Math.round((S.off + 0.25) * 100) / 100; renderSrtCard(); };
   $('srtSave').onclick = () => saveBlob(new Blob([srtText()], { type: 'text/plain;charset=utf-8' }), fileName(S.at).replace(/\.\w+$/, '.srt'));
-  window.__plt = { splitSentences, buildCues, srtText, S };   // for testing
+  window.__plt = { splitSentences, buildCues, buildCuesAudio, cleanSegs, srtText, S };   // for testing
   $('share').onclick = async () => {
     const file = new File([S.blob], fileName(S.at), { type: S.blob.type });
     try { await navigator.share({ files: [file], title: file.name }); toast('Dihantar. Kalau pilih Simpan Video, ia ada dalam Galeri.'); }
