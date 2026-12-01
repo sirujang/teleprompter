@@ -864,8 +864,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     }
     bnd.push(D);
     // text-based lengths are only +-0.5 s accurate; a real pause that close is better evidence: snap the boundary onto it
-    // v1.3: a long pause (0.45 s or more, where the cut screen splits parts) is stronger evidence: it may pull from 1.2 s away
-    for (let i = 1; i < n; i++) { let best = null; for (let k = 1; k < segs.length; k++) { const reach = segs[k].a - segs[k - 1].b >= 0.45 ? 1.2 : 0.8; if (Math.abs(cs[k] - bnd[i]) <= reach && (best === null || Math.abs(cs[k] - bnd[i]) < Math.abs(best - bnd[i]))) best = cs[k]; } if (best !== null && best > bnd[i - 1] && best < bnd[i + 1]) bnd[i] = best; }
+    for (let i = 1; i < n; i++) { let best = null; for (let k = 1; k < segs.length; k++) if (Math.abs(cs[k] - bnd[i]) <= 0.8 && (best === null || Math.abs(cs[k] - bnd[i]) < Math.abs(best - bnd[i]))) best = cs[k]; if (best !== null && best > bnd[i - 1] && best < bnd[i + 1]) bnd[i] = best; }
     const out = []; let prevEnd = 0;
     used.forEach((t, i) => {
       const words = t.match(/\S+/g) || [], parts = words.length > 14 ? Math.ceil(words.length / 11) : 1;
