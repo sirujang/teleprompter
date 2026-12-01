@@ -167,17 +167,13 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
 .tlWrap{position:relative;min-width:0}
 .tl{width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-radius:12px;background:#000}
 .tl::-webkit-scrollbar{display:none}
-.tlIn{position:relative;height:104px}
+.tlIn{position:relative;height:72px}
 .tlTrack{position:absolute;top:0;bottom:0}
-.tlThumbs{position:absolute;left:0;right:0;top:6px;height:64px;background:#1d1b17;overflow:hidden}
-.tlThumbs canvas{position:absolute;top:0;width:60px;height:64px}
-.tlWave{position:absolute;left:0;right:0;top:74px;height:24px}
-.tlWave canvas{position:absolute;top:0;height:24px}
+.tlWave{position:absolute;left:0;right:0;top:8px;height:56px}
+.tlWave canvas{position:absolute;top:0;height:56px}
 .tlClips{position:absolute;left:0;right:0;top:4px;bottom:4px}
 .tlClip{position:absolute;top:0;bottom:0;border:2px solid rgba(255,255,255,.7);border-radius:8px;background:none;padding:0}
-.tlClip span{position:absolute;left:3px;right:3px;top:2px;font-size:10px;font-weight:700;line-height:1.2;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .tlClip.off{background:repeating-linear-gradient(45deg,rgba(13,12,10,.82) 0 6px,rgba(13,12,10,.6) 6px 12px);border-color:rgba(255,255,255,.25)}
-.tlClip.off span{text-decoration:line-through;opacity:.75}
 .tlClip.sel{border-color:var(--gold);box-shadow:inset 0 0 0 2px var(--gold)}
 .tlHead{position:absolute;left:50%;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:#fff;border-radius:1px;box-shadow:0 0 4px rgba(0,0,0,.8);pointer-events:none}
 .tlBar,.tlBar2{display:grid;gap:8px;align-items:center}
@@ -292,7 +288,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     <div class="srtCard" id="cutCard" hidden>
       <div class="hd"><b>Potong</b><span id="cutN"></span></div>
       <div class="tlWrap">
-        <div class="tl" id="tl"><div class="tlIn" id="tlIn"><div class="tlTrack" id="tlTrack"><div class="tlThumbs" id="tlThumbs"></div><div class="tlWave" id="tlWave"></div><div class="tlClips" id="tlClips"></div></div></div></div>
+        <div class="tl" id="tl"><div class="tlIn" id="tlIn"><div class="tlTrack" id="tlTrack"><div class="tlWave" id="tlWave"></div><div class="tlClips" id="tlClips"></div></div></div></div>
         <div class="tlHead" aria-hidden="true"></div>
       </div>
       <div class="tlBar">
@@ -304,8 +300,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
         <button class="tb" id="tlSplit" type="button">✂ Belah</button>
         <button class="tb" id="tlDel" type="button" disabled>🗑 Padam</button>
       </div>
-      <p class="sub" id="tlHint" style="margin:0;font-size:13px;color:var(--gold)" hidden>🔁 = ayat sama dalam klip sebelah (mungkin diulang). Dengar, kemudian padam yang salah.</p>
-      <p class="sub" style="margin:0;font-size:13px">Leret jalur untuk cari tempat. Klip sudah dibelah ikut jeda: tekan klip yang salah, kemudian <b style="color:var(--gold)">🗑 Padam</b>. Nak potong di tempat lain? Letak garis putih di situ dan tekan <b style="color:var(--gold)">✂ Belah</b>.</p>
+      <p class="sub" style="margin:0;font-size:13px">Leret jalur untuk cari tempat. Klip sudah dibelah ikut jeda: tekan ▶ untuk dengar, tekan klip yang salah, kemudian <b style="color:var(--gold)">🗑 Padam</b>. Nak potong di tempat lain? Letak garis putih di situ dan tekan <b style="color:var(--gold)">✂ Belah</b>.</p>
     </div>
     <div class="srtCard" id="srtCard" hidden>
       <div class="hd"><b>Sari kata (SRT)</b><span id="srtN"></span></div>
@@ -970,8 +965,6 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     if (canCutVideo()) return S.cues.map(c => ({ s: c.s - shiftAt(c.s), e: c.e - shiftAt(c.e), t: c.t })).filter(c => c.e - c.s > 0.05);
     return S.cues.concat(S.cutR.map(r => ({ s: r[0], e: r[1], t: '[BUANG]' }))).sort((x, y) => x.s - y.s);
   }
-  // every caption that overlaps the clip by 0.2 s or more (a retake then shows the sentence it repeats)
-  const clipText = c => S.cuesAll.filter(x => Math.min(x.e, c.b) - Math.max(x.s, c.a) >= Math.min(0.2, (c.b - c.a) / 2)).map(x => x.t).join(' ');
   const fmtClock = s => Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0');
   const tl = $('tl');
   function padTimeline() {
@@ -984,51 +977,32 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     if ($('cutCard').hidden) return;
     padTimeline(); renderClips();
     const W = Math.max(1, Math.round(S.dur * PPS)), wv = $('tlWave'); wv.textContent = '';
-    // waveform from the sound levels logged while recording; older takes: drawn from the speech bursts
+    // only the yellow voice bars (user's choice: no pictures, no text): sound levels logged while recording; older takes: the speech bursts
     const L = S.take && S.take.levels && S.take.levels.length ? S.take.levels : null;
     for (let x0 = 0; x0 < W; x0 += 600) {
-      const w = Math.min(600, W - x0), c = document.createElement('canvas'); c.width = w; c.height = 24; c.style.left = x0 + 'px'; c.style.width = w + 'px';
+      const w = Math.min(600, W - x0), c = document.createElement('canvas'); c.width = w; c.height = 56; c.style.left = x0 + 'px'; c.style.width = w + 'px';
       const g = c.getContext('2d'); g.fillStyle = 'rgba(247,178,40,.85)';
-      if (L) { for (const [t, v] of L) { const x = t * PPS - x0; if (x < -3 || x > w) continue; const h = Math.max(1, v * 22); g.fillRect(x, 12 - h / 2, 2, h); } }
-      else for (const s of (S.take && S.take.segs) || []) g.fillRect(s.a * PPS - x0, 7, (s.b - s.a) * PPS, 10);
+      if (L) { for (const [t, v] of L) { const x = t * PPS - x0; if (x < -3 || x > w) continue; const h = Math.max(2, v * 52); g.fillRect(x, 28 - h / 2, 2, h); } }
+      else for (const s of (S.take && S.take.segs) || []) g.fillRect(s.a * PPS - x0, 16, (s.b - s.a) * PPS, 24);
       wv.appendChild(c);
     }
     syncScroll($('playback').currentTime || 0, true);
-    makeThumbs();
-  }
-  // one picture per second, taken from a hidden copy of the video; the strip stays dark where a picture fails
-  async function makeThumbs() {
-    const tok = S.thumbTok = {}, th = $('tlThumbs'), n = Math.ceil(S.dur), H = 64; th.textContent = '';
-    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = S.url;
-    const wait = (ev, ms) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('timeout')), ms); v.addEventListener(ev, () => { clearTimeout(t); res(); }, { once: true }); });
-    try { const p = wait('loadeddata', 10000); v.load(); await p; } catch { return; }
-    for (let i = 0; i < n; i++) {
-      if (tok !== S.thumbTok) break;
-      try { const p = wait('seeked', 4000); v.currentTime = Math.min(i + 0.5, Math.max(0, S.dur - 0.05)); await p; } catch { continue; }
-      const c = document.createElement('canvas'); c.width = PPS; c.height = H; c.style.left = i * PPS + 'px';
-      const g = c.getContext('2d'), vw = v.videoWidth || 9, vh = v.videoHeight || 16, k = Math.max(PPS / vw, H / vh);
-      try { g.drawImage(v, (PPS - vw * k) / 2, (H - vh * k) / 2, vw * k, vh * k); th.appendChild(c); } catch {}
-    }
-    v.removeAttribute('src'); v.load();
   }
   function renderClips() {
     const box = $('tlClips'); box.textContent = '';
-    const texts = S.clips.map(clipText);
-    let rep = false;
     S.clips.forEach((c, i) => {
       const d = document.createElement('button'); d.type = 'button';
       d.className = 'tlClip' + (c.off ? ' off' : '') + (i === S.sel ? ' sel' : '');
       d.style.left = (c.a * PPS) + 'px'; d.style.width = Math.max(4, (c.b - c.a) * PPS) + 'px';
-      const again = !!texts[i] && texts[i] === texts[i + 1]; rep = rep || again;
-      const sp = document.createElement('span'); sp.textContent = (again ? '🔁 ' : '') + texts[i]; d.appendChild(sp);
-      d.setAttribute('aria-label', 'Klip ' + (i + 1) + (c.off ? ', dipadam' : '') + (texts[i] ? ': ' + texts[i] : ''));
+      // no script text on the clips: it is only an estimate and can differ from what was said (user found it confusing)
+      d.setAttribute('aria-label', 'Klip ' + (i + 1) + ', ' + fmtClock(c.a) + ' hingga ' + fmtClock(c.b) + (c.off ? ', dipadam' : ''));
       d.onclick = () => { S.sel = S.sel === i ? -1 : i; renderClips(); };
       d.addEventListener('mousedown', e => e.preventDefault());   // no focus-scroll: a tap selects, it does not move the strip
       box.appendChild(d);
     });
     const sel = S.clips[S.sel];
     $('tlDel').disabled = !sel; $('tlDel').textContent = sel && sel.off ? '↩ Pulih' : '🗑 Padam';
-    $('tlUndo').disabled = !S.undo.length; $('tlHint').hidden = !rep;
+    $('tlUndo').disabled = !S.undo.length;
     const n = S.clips.filter(c => c.off).length;
     $('cutN').textContent = S.clips.length + ' klip' + (n ? ' · ' + n + ' dipadam · jadi ' + fmtTime(keptDur()) : '');
   }
