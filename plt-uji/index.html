@@ -154,8 +154,6 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   padding:calc(env(safe-area-inset-top,0px) + 16px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 20px) max(16px,env(safe-area-inset-left,0px))}
 #review video{width:100%;max-height:58vh;border-radius:18px;background:#000;display:block}
 .vwrap{position:relative}
-#capPrev{position:absolute;left:10px;right:10px;bottom:64px;text-align:center;color:#fff;font-weight:800;font-size:15px;line-height:1.3;
-  text-shadow:0 1px 6px rgba(0,0,0,.9),0 0 2px #000;pointer-events:none}
 .srtCard{border:1px solid var(--line);border-radius:16px;background:#17150f;padding:14px;display:grid;gap:10px}
 .srtCard .hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:15px}
 .srtCard .hd b{color:var(--gold)}
@@ -282,7 +280,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
 <section id="review" aria-label="Simpan rakaman" hidden>
   <div class="wrap">
     <h1>Rakaman <span>siap</span></h1>
-    <div class="vwrap"><video id="playback" playsinline controls></video><div id="capPrev" hidden></div></div>
+    <div class="vwrap"><video id="playback" playsinline controls></video></div>
     <div class="facts"><span>Tempoh <b id="fDur">0:00</b></span><span>Saiz <b id="fSize">0 MB</b></span><span>Format <b id="fFmt">MP4</b></span><span id="fResWrap">Resolusi <b id="fRes">–</b></span></div>
     <div class="srtCard" id="cutCard" hidden>
       <div class="hd"><b>Potong</b><span id="cutN"></span></div>
@@ -303,9 +301,9 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     </div>
     <div class="srtCard" id="srtCard" hidden>
       <div class="hd"><b>Sari kata (SRT)</b><span id="srtN"></span></div>
-      <div class="offRow"><button id="offM" type="button">− 0.25s</button><span>Masa caption <b id="offV">0.00s</b><br>Caption terlalu awal? Tekan +</span><button id="offP" type="button">+ 0.25s</button></div>
+      <div class="offRow" hidden><button id="offM" type="button">− 0.25s</button><span>Masa caption <b id="offV">0.00s</b></span><button id="offP" type="button">+ 0.25s</button></div>
       <button class="primary" id="srtSave" type="button">Simpan fail SRT</button>
-      <p class="sub" style="margin:0;font-size:13px">Tip: berhenti sekejap antara ayat semasa rakam supaya caption tepat. Mainkan video di atas: caption muncul. Kalau tak sama dengan suara, laraskan, kemudian simpan. Dalam CapCut: Teks → Sari kata automatik → Import.</p>
+      <p class="sub" style="margin:0;font-size:13px">Teks sari kata diambil dari skrip, masanya ikut suara. Tip: berhenti sekejap antara ayat semasa rakam supaya caption tepat. Dalam CapCut: Teks → Sari kata automatik → Import.</p>
     </div>
     <div class="btns">
       <button class="primary" id="share" type="button">Simpan ke Galeri / Kongsi</button>
@@ -912,9 +910,8 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     updateCap();
   }
   function updateCap() {
-    const v = $('playback'), t = v.currentTime - S.off, c = S.cues.find(x => t >= x.s && t < x.e), el = $('capPrev');
-    playGuard(v);
-    el.hidden = !c; if (c) el.textContent = c.t;
+    // no caption preview on the video (user: script captions next to what was really said are confusing)
+    playGuard($('playback'));
   }
   { const v = $('playback'); let raf = 0;
     const loop = () => { updateCap(); raf = v.paused || v.ended ? 0 : requestAnimationFrame(loop); };
