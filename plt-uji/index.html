@@ -163,21 +163,29 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
 .offRow{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;text-align:center;font-size:13px;color:var(--muted)}
 .offRow button{border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-weight:700;font-size:14px}
 .offRow b{color:var(--fg);font-variant-numeric:tabular-nums}
-/* cut card: the take split at pauses; a tap on ✂ removes a part (retake, mistake) */
-.cutBar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:#000;gap:1px}
-.cutBar i{display:block;background:var(--gold);opacity:.85;min-width:2px}
-.cutBar i.off{background:repeating-linear-gradient(45deg,#4a4640 0 4px,#2a2724 4px 8px);opacity:1}
-.cutBar i.now{outline:2px solid #fff;outline-offset:-2px}
-.cutList{display:grid;gap:6px;max-height:44vh;overflow-y:auto}
-.cutRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:6px}
-.cutRow.now{border-color:var(--gold)}
-.cutRow.off{opacity:.55}
-.cutRow.off .tx{text-decoration:line-through}
-.cutRow .pl{width:44px;height:44px;border-radius:10px;background:rgba(255,255,255,.08);font-size:15px}
-.cutRow .tx{font-size:13px;line-height:1.35;min-width:0;overflow-wrap:anywhere}
-.cutRow .tx b{display:block;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-.cutRow .ct{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-weight:700;font-size:13px;white-space:nowrap}
-.cutRow.off .ct{border-color:var(--gold);color:var(--gold)}
+/* cut timeline like CapCut: scroll the strip under a fixed white line; clips start split at pauses */
+.tlWrap{position:relative;min-width:0}
+.tl{width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-radius:12px;background:#000}
+.tl::-webkit-scrollbar{display:none}
+.tlIn{position:relative;height:104px}
+.tlTrack{position:absolute;top:0;bottom:0}
+.tlThumbs{position:absolute;left:0;right:0;top:6px;height:64px;background:#1d1b17;overflow:hidden}
+.tlThumbs canvas{position:absolute;top:0;width:60px;height:64px}
+.tlWave{position:absolute;left:0;right:0;top:74px;height:24px}
+.tlWave canvas{position:absolute;top:0;height:24px}
+.tlClips{position:absolute;left:0;right:0;top:4px;bottom:4px}
+.tlClip{position:absolute;top:0;bottom:0;border:2px solid rgba(255,255,255,.7);border-radius:8px;background:none;padding:0}
+.tlClip span{position:absolute;left:3px;right:3px;top:2px;font-size:10px;font-weight:700;line-height:1.2;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.tlClip.off{background:repeating-linear-gradient(45deg,rgba(13,12,10,.82) 0 6px,rgba(13,12,10,.6) 6px 12px);border-color:rgba(255,255,255,.25)}
+.tlClip.off span{text-decoration:line-through;opacity:.75}
+.tlClip.sel{border-color:var(--gold);box-shadow:inset 0 0 0 2px var(--gold)}
+.tlHead{position:absolute;left:50%;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:#fff;border-radius:1px;box-shadow:0 0 4px rgba(0,0,0,.8);pointer-events:none}
+.tlBar,.tlBar2{display:grid;gap:8px;align-items:center}
+.tlBar{grid-template-columns:auto 1fr auto}
+.tlBar2{grid-template-columns:1fr 1fr}
+.tb{border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-weight:700;font-size:15px;min-width:48px}
+.tb:disabled{opacity:.35}
+.tlTime{font-variant-numeric:tabular-nums;font-size:14px;color:var(--muted);text-align:center}
 .facts{display:flex;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .facts b{color:var(--fg);font-variant-numeric:tabular-nums}
 .btns{display:grid;gap:10px}
@@ -282,10 +290,22 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     <div class="vwrap"><video id="playback" playsinline controls></video><div id="capPrev" hidden></div></div>
     <div class="facts"><span>Tempoh <b id="fDur">0:00</b></span><span>Saiz <b id="fSize">0 MB</b></span><span>Format <b id="fFmt">MP4</b></span><span id="fResWrap">Resolusi <b id="fRes">–</b></span></div>
     <div class="srtCard" id="cutCard" hidden>
-      <div class="hd"><b>Potong bahagian salah</b><span id="cutN"></span></div>
-      <div class="cutBar" id="cutBar" aria-hidden="true"></div>
-      <p class="sub" style="margin:0;font-size:13px">Rakaman dipecah ikut jeda. Tekan ▶ untuk dengar. Bahagian yang salah sebut atau diulang, tekan <b style="color:var(--gold)">✂ Buang</b>. Video di atas langkau bahagian yang dibuang.</p>
-      <div class="cutList" id="cutList"></div>
+      <div class="hd"><b>Potong</b><span id="cutN"></span></div>
+      <div class="tlWrap">
+        <div class="tl" id="tl"><div class="tlIn" id="tlIn"><div class="tlTrack" id="tlTrack"><div class="tlThumbs" id="tlThumbs"></div><div class="tlWave" id="tlWave"></div><div class="tlClips" id="tlClips"></div></div></div></div>
+        <div class="tlHead" aria-hidden="true"></div>
+      </div>
+      <div class="tlBar">
+        <button class="tb" id="tlPlay" type="button" aria-label="Main">▶</button>
+        <span class="tlTime" id="tlTime">0:00.0 / 0:00.0</span>
+        <button class="tb" id="tlUndo" type="button" aria-label="Undur" disabled>↶</button>
+      </div>
+      <div class="tlBar2">
+        <button class="tb" id="tlSplit" type="button">✂ Belah</button>
+        <button class="tb" id="tlDel" type="button" disabled>🗑 Padam</button>
+      </div>
+      <p class="sub" id="tlHint" style="margin:0;font-size:13px;color:var(--gold)" hidden>🔁 = ayat sama dalam klip sebelah (mungkin diulang). Dengar, kemudian padam yang salah.</p>
+      <p class="sub" style="margin:0;font-size:13px">Leret jalur untuk cari tempat. Klip sudah dibelah ikut jeda: tekan klip yang salah, kemudian <b style="color:var(--gold)">🗑 Padam</b>. Nak potong di tempat lain? Letak garis putih di situ dan tekan <b style="color:var(--gold)">✂ Belah</b>.</p>
     </div>
     <div class="srtCard" id="srtCard" hidden>
       <div class="hd"><b>Sari kata (SRT)</b><span id="srtN"></span></div>
@@ -705,6 +725,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
         // speech bursts for the SRT: sound above ~15% of the speech peak; gaps under 0.3 s stay inside one burst
         if (pk > Math.max(0.005, lvl * 0.15)) { const t = performance.now(), c = S.speech[S.speech.length - 1];
           if (c && t - c.b <= 300) c.b = t; else S.speech.push({ a: t, b: t }); }
+        if (S.lv) S.lv.push([performance.now(), Math.min(1, pk / Math.max(lvl, 0.01))]);   // v1.3: waveform for the cut timeline
         const want = Math.min(32, Math.max(1, 0.25 / lvl));
         // turning DOWN is fast (no loud burst), turning UP is slow (no pumping in pauses)
         gain.gain.setTargetAtTime(want, ac.currentTime, want < gain.gain.value ? 0.03 : 0.5);
@@ -716,7 +737,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   }
   async function startRec() {
     // the audio context must start inside the tap itself (iPhone rule), before anything is awaited
-    S.speech = [];
+    S.speech = []; S.lv = [];
     try { S.ac = S.ac || new (window.AudioContext || window.webkitAudioContext)(); S.ac.resume(); } catch { S.ac = null; }
     if (!S.stream) { const ok = await openCamera(); if (!ok) return; }
     $('rec').disabled = true;
@@ -760,7 +781,8 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     const segs = cleanSegs((S.speech || []).map(x => ({ a: Math.max(0, (x.a - S.t0) / 1000 - 0.04), b: (x.b - S.t0) / 1000 + 0.06 })));
     let cues = buildCuesAudio(S.starts || [], S.sentTexts || [], segs, dur), src = 'suara';
     if (!cues) { cues = buildCues(S.starts || [], S.sentTexts || [], dur); src = 'skrol'; }
-    const take = { segs, starts: (S.starts || []).slice(), texts: (S.sentTexts || []).slice() };
+    const levels = (S.lv || []).map(([t, v]) => [+((t - S.t0) / 1000).toFixed(2), +v.toFixed(2)]).filter(x => x[0] >= 0);
+    const take = { segs, starts: (S.starts || []).slice(), texts: (S.sentTexts || []).slice(), levels };
     const bak = { blob, dur, at, mime: S.mime, ext: S.ext, res: S.res, cues, src, take };
     idb.put(bak).then(ok => ok ? showBackup(bak) : toast('Sandaran gagal (storan telefon mungkin penuh). Simpan video ini sekarang, jangan tutup halaman.', 8000));
     openReview(blob, dur, at, cues, src, take);
@@ -779,8 +801,8 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   function openReview(blob, dur, at, cues, src, take) {
     S.cuesAll = cues || []; S.src = src; S.off = 0;
     S.blob = blob; S.at = at; S.dur = dur; S.small = null;
-    S.take = take || null; S.parts = buildParts(take && take.segs, dur); S.cutOff = new Set(); S.until = null;
-    applyCuts(); renderCut();
+    S.take = take || null; S.parts = buildParts(take && take.segs, dur); S.until = null;
+    initClips(); applyCuts();
     if (S.url) URL.revokeObjectURL(S.url);
     S.url = URL.createObjectURL(blob);
     const pv = $('playback'); pv.src = S.url;
@@ -791,6 +813,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
     $('share').hidden = !canShare; $('shareHint').hidden = !canShare;
     show('review');
+    requestAnimationFrame(buildTimeline);
   }
   // ---------- SRT: one caption per sentence; a long sentence is cut into even parts (no orphan word) ----------
   const wc = t => (t.match(/\S+/g) || []).length;
@@ -908,9 +931,11 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   $('srtSave').onclick = () => saveBlob(new Blob([srtText()], { type: 'text/plain;charset=utf-8' }),
     fileName(S.at).replace(/\.\w+$/, S.cutR.length && canCutVideo() ? '_kecil.srt' : '.srt'));
 
-  // ---------- cut wrong parts (v1.3) ----------
-  // The take is split into parts at pauses of 0.45 s or more (speech bursts from the recording). A part runs from the
-  // middle of the pause before it to the middle of the pause after it, so removing one also removes its silences.
+  // ---------- cut like CapCut (v1.3) ----------
+  // Clips cover the whole take. They start split at every pause of 0.45 s or more (in the middle of the pause), so a
+  // retake is usually one tap away; ✂ Belah splits anywhere at the white line. A clip that is off is left out of the
+  // playback, the cut video and the SRT.
+  const PPS = 60;   // timeline pixels per second
   function buildParts(segs, dur) {
     if (!segs || !segs.length || !dur) return [];
     const g = [];
@@ -918,6 +943,11 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     return g.map((x, i) => ({ sa: x.a, sb: x.b,
       a: i ? (g[i - 1].b + x.a) / 2 : 0, b: i + 1 < g.length ? (x.b + g[i + 1].a) / 2 : dur }));
   }
+  function initClips() {
+    S.clips = S.parts.length ? S.parts.map(p => ({ a: p.a, b: p.b, off: false })) : (S.dur ? [{ a: 0, b: S.dur, off: false }] : []);
+    S.sel = -1; S.undo = [];
+  }
+  function edit(fn) { S.undo.push(JSON.stringify(S.clips)); if (S.undo.length > 60) S.undo.shift(); fn(); applyCuts(); renderClips(); }
   const keptDur = () => S.dur - S.cutR.reduce((a, r) => a + r[1] - r[0], 0);
   const shiftAt = t => S.cutR.reduce((a, r) => a + (r[1] <= t ? r[1] - r[0] : r[0] < t ? t - r[0] : 0), 0);
   const inCut = t => S.cutR.some(r => t >= r[0] && t < r[1]);
@@ -925,8 +955,8 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   // Captions after a cut: the script is spread over the speech that is kept only (a removed retake no longer takes
   // a share of the words). S.cues = original timeline (preview); srtCues() = what the file needs.
   function applyCuts() {
-    const R = [...S.cutOff].sort((x, y) => x - y).map(i => [S.parts[i].a, S.parts[i].b]), M = [];
-    for (const r of R) { const l = M[M.length - 1]; if (l && r[0] - l[1] < 0.01) l[1] = r[1]; else M.push(r.slice()); }
+    const M = [];
+    for (const c of S.clips || []) if (c.off) { const l = M[M.length - 1]; if (l && c.a - l[1] < 0.01) l[1] = c.b; else M.push([c.a, c.b]); }
     S.cutR = M;
     let cues = S.cuesAll;
     if (M.length && S.take) {
@@ -940,51 +970,115 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     if (canCutVideo()) return S.cues.map(c => ({ s: c.s - shiftAt(c.s), e: c.e - shiftAt(c.e), t: c.t })).filter(c => c.e - c.s > 0.05);
     return S.cues.concat(S.cutR.map(r => ({ s: r[0], e: r[1], t: '[BUANG]' }))).sort((x, y) => x.s - y.s);
   }
-  function partText(p) {
-    // every caption that overlaps this part's speech by 0.2 s or more (a retake then shows the sentence it repeats)
-    const t = S.cuesAll.filter(c => Math.min(c.e, p.sb) - Math.max(c.s, p.sa) >= Math.min(0.2, (p.sb - p.sa) / 2)).map(c => c.t).join(' ');
-    return t.length > 90 ? t.slice(0, 88).replace(/\s+\S*$/, '') + '…' : t;
-  }
-  function renderCut() {
-    const P = S.parts; $('cutCard').hidden = P.length < 2;
-    if (P.length < 2) return;
-    const bar = $('cutBar'), list = $('cutList'); bar.textContent = ''; list.textContent = '';
-    P.forEach((p, i) => {
-      const off = S.cutOff.has(i), seg = document.createElement('i');
-      seg.style.flex = String(Math.max(0.05, p.b - p.a)); seg.className = off ? 'off' : ''; seg.dataset.i = i; bar.appendChild(seg);
-      const row = document.createElement('div'); row.className = 'cutRow' + (off ? ' off' : ''); row.dataset.i = i;
-      const pl = document.createElement('button'); pl.type = 'button'; pl.className = 'pl'; pl.textContent = '▶'; pl.setAttribute('aria-label', 'Dengar bahagian ' + (i + 1));
-      pl.onclick = () => { const v = $('playback'); S.until = p.b; S.solo = i; S.soloAt = performance.now(); v.currentTime = p.sa > p.a + 0.3 ? p.sa - 0.25 : p.a; v.play().catch(() => {}); };
-      const tx = document.createElement('div'); tx.className = 'tx';
-      const hd = document.createElement('b'); hd.textContent = (i + 1) + ' · ' + fmtClock(p.sa) + '–' + fmtClock(p.sb); tx.appendChild(hd);
-      const txt = partText(p); tx.appendChild(document.createTextNode(txt || '(suara tanpa teks skrip)'));
-      // the same sentence in the next part too: most likely a retake, say so
-      if (txt && P[i + 1] && partText(P[i + 1]) === txt) { const u = document.createElement('b'); u.style.color = 'var(--gold)'; u.style.marginTop = '2px'; u.textContent = '↻ Diulang di bahagian ' + (i + 2) + '. Dengar, buang yang salah.'; tx.appendChild(u); }
-      const ct = document.createElement('button'); ct.type = 'button'; ct.className = 'ct'; ct.textContent = off ? '↩ Simpan' : '✂ Buang';
-      ct.onclick = () => {
-        if (S.cutOff.has(i)) S.cutOff.delete(i); else if (S.cutOff.size + 1 < P.length) S.cutOff.add(i); else { toast('Sekurang-kurangnya satu bahagian mesti kekal.'); return; }
-        const st = list.scrollTop; applyCuts(); renderCut(); $('cutList').scrollTop = st;
-      };
-      row.append(pl, tx, ct); list.appendChild(row);
-    });
-    const n = S.cutOff.size;
-    $('cutN').textContent = P.length + ' bahagian' + (n ? ' · ' + n + ' dibuang · jadi ' + fmtTime(keptDur()) : '');
-  }
+  // every caption that overlaps the clip by 0.2 s or more (a retake then shows the sentence it repeats)
+  const clipText = c => S.cuesAll.filter(x => Math.min(x.e, c.b) - Math.max(x.s, c.a) >= Math.min(0.2, (c.b - c.a) / 2)).map(x => x.t).join(' ');
   const fmtClock = s => Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0');
-  // playback: a part played on its own stops at its end; otherwise removed parts are skipped
-  function playGuard(v) {
-    if (!S.parts || !S.parts.length) return;
-    const t = v.currentTime;
-    if (S.until != null) { if (!v.paused && t >= S.until) { v.pause(); S.until = null; S.solo = null; } }
-    else if (!v.paused && S.cutR.length) { const r = S.cutR.find(r => t >= r[0] - 0.03 && t < r[1] - 0.03); if (r) v.currentTime = Math.min(r[1], (v.duration || S.dur) - 0.05); }
-    const now = S.parts.findIndex(p => t >= p.a && t < p.b);
-    if (now !== S.nowPart) {
-      S.nowPart = now;
-      document.querySelectorAll('#cutBar i, .cutRow').forEach(el => el.classList.toggle('now', +el.dataset.i === now));
-    }
+  const tl = $('tl');
+  function padTimeline() {
+    const half = Math.round(tl.clientWidth / 2), W = Math.max(1, Math.round(S.dur * PPS));
+    $('tlIn').style.width = (W + half * 2) + 'px'; $('tlTrack').style.left = half + 'px'; $('tlTrack').style.width = W + 'px';
   }
-  $('playback').addEventListener('pause', () => { if (S.until != null && performance.now() - (S.soloAt || 0) > 300 && $('playback').currentTime < S.until - 0.1) { S.until = null; S.solo = null; } });
-  $('playback').addEventListener('seeking', () => { if (S.until != null) { const p = S.parts[S.solo]; const t = $('playback').currentTime; if (!p || t < p.a - 0.5 || t > p.b) { S.until = null; S.solo = null; } } });
+  window.addEventListener('resize', () => { if (!$('review').hidden && S.clips) { padTimeline(); syncScroll($('playback').currentTime, true); } });
+  function buildTimeline() {
+    $('cutCard').hidden = !S.dur || !S.clips.length;
+    if ($('cutCard').hidden) return;
+    padTimeline(); renderClips();
+    const W = Math.max(1, Math.round(S.dur * PPS)), wv = $('tlWave'); wv.textContent = '';
+    // waveform from the sound levels logged while recording; older takes: drawn from the speech bursts
+    const L = S.take && S.take.levels && S.take.levels.length ? S.take.levels : null;
+    for (let x0 = 0; x0 < W; x0 += 600) {
+      const w = Math.min(600, W - x0), c = document.createElement('canvas'); c.width = w; c.height = 24; c.style.left = x0 + 'px'; c.style.width = w + 'px';
+      const g = c.getContext('2d'); g.fillStyle = 'rgba(247,178,40,.85)';
+      if (L) { for (const [t, v] of L) { const x = t * PPS - x0; if (x < -3 || x > w) continue; const h = Math.max(1, v * 22); g.fillRect(x, 12 - h / 2, 2, h); } }
+      else for (const s of (S.take && S.take.segs) || []) g.fillRect(s.a * PPS - x0, 7, (s.b - s.a) * PPS, 10);
+      wv.appendChild(c);
+    }
+    syncScroll($('playback').currentTime || 0, true);
+    makeThumbs();
+  }
+  // one picture per second, taken from a hidden copy of the video; the strip stays dark where a picture fails
+  async function makeThumbs() {
+    const tok = S.thumbTok = {}, th = $('tlThumbs'), n = Math.ceil(S.dur), H = 64; th.textContent = '';
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = S.url;
+    const wait = (ev, ms) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('timeout')), ms); v.addEventListener(ev, () => { clearTimeout(t); res(); }, { once: true }); });
+    try { const p = wait('loadeddata', 10000); v.load(); await p; } catch { return; }
+    for (let i = 0; i < n; i++) {
+      if (tok !== S.thumbTok) break;
+      try { const p = wait('seeked', 4000); v.currentTime = Math.min(i + 0.5, Math.max(0, S.dur - 0.05)); await p; } catch { continue; }
+      const c = document.createElement('canvas'); c.width = PPS; c.height = H; c.style.left = i * PPS + 'px';
+      const g = c.getContext('2d'), vw = v.videoWidth || 9, vh = v.videoHeight || 16, k = Math.max(PPS / vw, H / vh);
+      try { g.drawImage(v, (PPS - vw * k) / 2, (H - vh * k) / 2, vw * k, vh * k); th.appendChild(c); } catch {}
+    }
+    v.removeAttribute('src'); v.load();
+  }
+  function renderClips() {
+    const box = $('tlClips'); box.textContent = '';
+    const texts = S.clips.map(clipText);
+    let rep = false;
+    S.clips.forEach((c, i) => {
+      const d = document.createElement('button'); d.type = 'button';
+      d.className = 'tlClip' + (c.off ? ' off' : '') + (i === S.sel ? ' sel' : '');
+      d.style.left = (c.a * PPS) + 'px'; d.style.width = Math.max(4, (c.b - c.a) * PPS) + 'px';
+      const again = !!texts[i] && texts[i] === texts[i + 1]; rep = rep || again;
+      const sp = document.createElement('span'); sp.textContent = (again ? '🔁 ' : '') + texts[i]; d.appendChild(sp);
+      d.setAttribute('aria-label', 'Klip ' + (i + 1) + (c.off ? ', dipadam' : '') + (texts[i] ? ': ' + texts[i] : ''));
+      d.onclick = () => { S.sel = S.sel === i ? -1 : i; renderClips(); };
+      d.addEventListener('mousedown', e => e.preventDefault());   // no focus-scroll: a tap selects, it does not move the strip
+      box.appendChild(d);
+    });
+    const sel = S.clips[S.sel];
+    $('tlDel').disabled = !sel; $('tlDel').textContent = sel && sel.off ? '↩ Pulih' : '🗑 Padam';
+    $('tlUndo').disabled = !S.undo.length; $('tlHint').hidden = !rep;
+    const n = S.clips.filter(c => c.off).length;
+    $('cutN').textContent = S.clips.length + ' klip' + (n ? ' · ' + n + ' dipadam · jadi ' + fmtTime(keptDur()) : '');
+  }
+  // the strip follows the video while it plays; the video follows the strip when a finger moves it
+  function syncScroll(t, force) {
+    const x = Math.round(t * PPS);
+    if (force || Math.abs(tl.scrollLeft - x) > 1) { S.progX = x; tl.scrollLeft = x; }
+    $('tlTime').textContent = fmtClock(t) + ' / ' + fmtClock(S.dur || 0);
+  }
+  tl.addEventListener('scroll', () => {
+    const x = tl.scrollLeft;
+    if (S.progX != null && Math.abs(x - S.progX) <= 2) return;   // our own move
+    S.progX = null; S.userAt = performance.now();
+    const v = $('playback'); if (!v.paused) v.pause();
+    const t = Math.max(0, Math.min((S.dur || 0) - 0.03, x / PPS));
+    $('tlTime').textContent = fmtClock(t) + ' / ' + fmtClock(S.dur || 0);
+    cancelAnimationFrame(S.seekRaf); S.seekRaf = requestAnimationFrame(() => { v.currentTime = t; });
+  }, { passive: true });
+  $('playback').addEventListener('seeked', () => { if (performance.now() - (S.userAt || 0) > 400 && S.clips) syncScroll($('playback').currentTime); });
+  $('tlPlay').onclick = () => {
+    const v = $('playback');
+    if (!v.paused) { v.pause(); return; }
+    const t = v.currentTime, c = S.clips.find(c => t >= c.a && t < c.b);
+    if (c && c.off) { S.until = c.b; S.soloA = c.a; S.soloAt = performance.now(); }   // inside a removed clip: play just that clip
+    else if (t >= (S.dur || 0) - 0.1) v.currentTime = 0;
+    v.play().catch(() => {});
+  };
+  $('playback').addEventListener('play', () => { $('tlPlay').textContent = '⏸'; $('tlPlay').setAttribute('aria-label', 'Jeda'); });
+  $('playback').addEventListener('pause', () => { $('tlPlay').textContent = '▶'; $('tlPlay').setAttribute('aria-label', 'Main'); });
+  $('tlSplit').onclick = () => {
+    const t = $('playback').currentTime, i = S.clips.findIndex(c => t > c.a + 0.1 && t < c.b - 0.1);
+    if (i < 0) { toast('Terlalu dekat dengan hujung klip. Gerakkan garis putih sedikit.'); return; }
+    edit(() => { const c = S.clips[i]; S.clips.splice(i, 1, { a: c.a, b: t, off: c.off }, { a: t, b: c.b, off: c.off }); S.sel = i + 1; });
+  };
+  $('tlDel').onclick = () => {
+    const c = S.clips[S.sel]; if (!c) return;
+    if (!c.off && S.clips.filter(x => !x.off).length < 2) { toast('Sekurang-kurangnya satu klip mesti kekal.'); return; }
+    edit(() => { c.off = !c.off; });
+  };
+  $('tlUndo').onclick = () => { if (!S.undo.length) return; S.clips = JSON.parse(S.undo.pop()); S.sel = -1; applyCuts(); renderClips(); };
+  // playback: a removed clip played on its own stops at its end; otherwise removed clips are skipped
+  function playGuard(v) {
+    if (!S.clips || !S.clips.length) return;
+    const t = v.currentTime;
+    if (S.until != null) { if (!v.paused && t >= S.until) { v.pause(); S.until = null; } }
+    else if (!v.paused && S.cutR.length) { const r = S.cutR.find(r => t >= r[0] - 0.03 && t < r[1] - 0.03); if (r) v.currentTime = Math.min(r[1], (v.duration || S.dur) - 0.05); }
+    if (!v.paused) syncScroll(t);
+  }
+  $('playback').addEventListener('pause', () => { if (S.until != null && performance.now() - (S.soloAt || 0) > 300 && $('playback').currentTime < S.until - 0.1) S.until = null; });
+  $('playback').addEventListener('seeking', () => { if (S.until != null) { const t = $('playback').currentTime; if (t < S.soloA - 0.5 || t > S.until) S.until = null; } });
   window.__plt = { splitSentences, buildCues, buildCuesAudio, cleanSegs, srtText, buildParts, openReview, makeSmall: (...a) => makeSmall(...a), S };   // for testing
   $('share').onclick = async () => {
     const file = new File([S.blob], fileName(S.at), { type: S.blob.type });
