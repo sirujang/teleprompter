@@ -841,14 +841,18 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     return out;
   }
   const wt = t => Math.max(1, (t.match(/[A-Za-z0-9]/g) || []).length);
-  function buildCuesAudio(starts, texts, segs, dur) {
+  function buildCuesAudio(starts, texts0, segs, dur, skip) {
+    // v1.3: left out = a styled title with no plain letters (e.g. bold unicode "𝗞𝗜𝗦𝗔𝗛"), and sentences in `skip`
+    // (their clip was deleted). Each caption keeps its sentence number `i` in the script.
+    const ids = texts0.map((t, i) => i).filter(i => /[A-Za-z0-9]/.test(texts0[i]) && !(skip && skip.has(i)));
+    const texts = ids.map(i => texts0[i]), nReached = ids.filter(i => i < starts.length).length;
     if (!segs || !segs.length || !texts.length) return null;
     const D = segs.reduce((a, g) => a + g.b - g.a, 0); if (D < 1.5) return null;
-    const total = texts.reduce((a, t) => a + wt(t), 0), got = texts.slice(0, starts.length).reduce((a, t) => a + wt(t), 0);
+    const total = texts.reduce((a, t) => a + wt(t), 0), got = texts.slice(0, nReached).reduce((a, t) => a + wt(t), 0);
     // the whole script was normally read; if the scroll stopped early and that gives a speaking rate that is more believable, use only that part
     const ok = r => r > 7 && r < 28, near = r => Math.abs(Math.log(r / 14));
     let used = texts, W = total;
-    if (!ok(total / D) || (got && ok(got / D) && near(got / D) < near(total / D) - 0.3)) { if (got && ok(got / D)) { used = texts.slice(0, starts.length); W = got; } else return null; }
+    if (!ok(total / D) || (got && ok(got / D) && near(got / D) < near(total / D) - 0.3)) { if (got && ok(got / D)) { used = texts.slice(0, nReached); W = got; } else return null; }
     const cs = []; let acc = 0; for (const g of segs) { cs.push(acc); acc += g.b - g.a; }
     const mapAt = (x, endSide) => { for (let k = 0; k < segs.length; k++) { const e = cs[k] + segs[k].b - segs[k].a; if (endSide ? x <= e + 1e-9 : x < e) return segs[k].a + Math.max(0, x - cs[k]); } return segs[segs.length - 1].b; };
     // Sentence boundaries: a path through the speaking timeline. A boundary prefers a pause (a burst start, free);
@@ -888,7 +892,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
         const bb = Math.round(words.length * (k + 1) / parts), x0 = bnd[i] + (bnd[i + 1] - bnd[i]) * a / words.length, x1 = bnd[i] + (bnd[i + 1] - bnd[i]) * bb / words.length;
         const s0 = Math.max(mapAt(x0, false), prevEnd); let e0 = mapAt(x1, true) + 0.1;
         if (e0 < s0 + 0.3) e0 = s0 + 0.3;
-        out.push({ s: s0, e: Math.min(e0, dur), t: words.slice(a, bb).join(' ') }); prevEnd = Math.min(e0, dur); a = bb;
+        out.push({ s: s0, e: Math.min(e0, dur), t: words.slice(a, bb).join(' '), i: ids[i] }); prevEnd = Math.min(e0, dur); a = bb;
       }
     });
     // a caption never overlaps the next one
@@ -952,7 +956,12 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     let cues = S.cuesAll;
     if (M.length && S.take) {
       const keep = S.take.segs.filter(x => !inCut((x.a + x.b) / 2));
-      cues = (S.src === 'suara' && buildCuesAudio(S.take.starts, S.take.texts, keep, S.dur)) || S.cuesAll.filter(c => !inCut((c.s + c.e) / 2));
+      // a sentence whose captions sat mostly in deleted clips is gone from the video: leave it out of the SRT too,
+      // or the remaining sentences get squeezed and show up early (seen on the first phone test: up to 9.5 s early)
+      const cutLen = (a, b) => M.reduce((n, r) => n + Math.max(0, Math.min(b, r[1]) - Math.max(a, r[0])), 0), tot = {}, gone = {};
+      for (const c of S.cuesAll) if (c.i != null) { tot[c.i] = (tot[c.i] || 0) + c.e - c.s; gone[c.i] = (gone[c.i] || 0) + cutLen(c.s, c.e); }
+      const skip = new Set(Object.keys(tot).filter(i => gone[i] > tot[i] * 0.5).map(Number));
+      cues = (S.src === 'suara' && buildCuesAudio(S.take.starts, S.take.texts, keep, S.dur, skip)) || S.cuesAll.filter(c => !inCut((c.s + c.e) / 2));
     } else if (M.length) cues = S.cuesAll.filter(c => !inCut((c.s + c.e) / 2));
     S.cues = cues; S.small = null; resetSmall(); renderSrtCard();
   }
