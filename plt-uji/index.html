@@ -173,7 +173,6 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
 .tlWave canvas{position:absolute;top:0;height:56px}
 .tlClips{position:absolute;left:0;right:0;top:4px;bottom:4px}
 .tlClip{position:absolute;top:0;bottom:0;border:2px solid rgba(255,255,255,.7);border-radius:8px;background:none;padding:0}
-.tlClip.off{background:repeating-linear-gradient(45deg,rgba(13,12,10,.82) 0 6px,rgba(13,12,10,.6) 6px 12px);border-color:rgba(255,255,255,.25)}
 .tlClip.sel{border-color:var(--gold);box-shadow:inset 0 0 0 2px var(--gold)}
 .tlHead{position:absolute;left:50%;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:#fff;border-radius:1px;box-shadow:0 0 4px rgba(0,0,0,.8);pointer-events:none}
 .tlBar,.tlBar2{display:grid;gap:8px;align-items:center}
@@ -300,7 +299,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
         <button class="tb" id="tlSplit" type="button">✂ Belah</button>
         <button class="tb" id="tlDel" type="button" disabled>🗑 Padam</button>
       </div>
-      <p class="sub" style="margin:0;font-size:13px">Leret jalur untuk cari tempat. Klip sudah dibelah ikut jeda: tekan ▶ untuk dengar, tekan klip yang salah, kemudian <b style="color:var(--gold)">🗑 Padam</b>. Nak potong di tempat lain? Letak garis putih di situ dan tekan <b style="color:var(--gold)">✂ Belah</b>.</p>
+      <p class="sub" style="margin:0;font-size:13px">Leret jalur untuk cari tempat. Klip sudah dibelah ikut jeda: tekan ▶ untuk dengar, tekan klip yang salah, kemudian <b style="color:var(--gold)">🗑 Padam</b> (klip hilang terus; tersilap? tekan <b style="color:var(--gold)">↶</b>). Nak potong di tempat lain? Letak garis putih di situ dan tekan <b style="color:var(--gold)">✂ Belah</b>.</p>
     </div>
     <div class="srtCard" id="srtCard" hidden>
       <div class="hd"><b>Sari kata (SRT)</b><span id="srtN"></span></div>
@@ -967,82 +966,104 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   }
   const fmtClock = s => Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0');
   const tl = $('tl');
+  // The strip shows the EDITED take, like CapCut: a deleted clip disappears and the clips after it close the gap.
+  // e = time on the strip (kept clips back to back), t = time in the recording (what the video element plays).
+  const toEdit = t => t - shiftAt(t);
+  function toRec(e) {
+    let acc = 0, last = 0;
+    for (const c of S.clips) { if (c.off) continue; const len = c.b - c.a; if (e < acc + len) return c.a + (e - acc); acc += len; last = c.b; }
+    return Math.max(0, last - 0.03);
+  }
   function padTimeline() {
-    const half = Math.round(tl.clientWidth / 2), W = Math.max(1, Math.round(S.dur * PPS));
+    const half = Math.round(tl.clientWidth / 2), W = Math.max(1, Math.round(keptDur() * PPS));
     $('tlIn').style.width = (W + half * 2) + 'px'; $('tlTrack').style.left = half + 'px'; $('tlTrack').style.width = W + 'px';
   }
   window.addEventListener('resize', () => { if (!$('review').hidden && S.clips) { padTimeline(); syncScroll($('playback').currentTime, true); } });
   function buildTimeline() {
     $('cutCard').hidden = !S.dur || !S.clips.length;
     if ($('cutCard').hidden) return;
-    padTimeline(); renderClips();
-    const W = Math.max(1, Math.round(S.dur * PPS)), wv = $('tlWave'); wv.textContent = '';
-    // only the yellow voice bars (user's choice: no pictures, no text): sound levels logged while recording; older takes: the speech bursts
+    renderClips();
+    syncScroll($('playback').currentTime || 0, true);
+  }
+  // only the yellow voice bars (user's choice: no pictures, no text): sound levels logged while recording;
+  // older takes: the speech bursts. Drawn at their place on the edited strip, so a deleted clip's sound is gone too.
+  function drawWave() {
+    const W = Math.max(1, Math.round(keptDur() * PPS)), wv = $('tlWave'); wv.textContent = '';
     const L = S.take && S.take.levels && S.take.levels.length ? S.take.levels : null;
     for (let x0 = 0; x0 < W; x0 += 600) {
       const w = Math.min(600, W - x0), c = document.createElement('canvas'); c.width = w; c.height = 56; c.style.left = x0 + 'px'; c.style.width = w + 'px';
       const g = c.getContext('2d'); g.fillStyle = 'rgba(247,178,40,.85)';
-      if (L) { for (const [t, v] of L) { const x = t * PPS - x0; if (x < -3 || x > w) continue; const h = Math.max(2, v * 52); g.fillRect(x, 28 - h / 2, 2, h); } }
-      else for (const s of (S.take && S.take.segs) || []) g.fillRect(s.a * PPS - x0, 16, (s.b - s.a) * PPS, 24);
+      if (L) { for (const [t, v] of L) { if (inCut(t)) continue; const x = toEdit(t) * PPS - x0; if (x < -3 || x > w) continue; const h = Math.max(2, v * 52); g.fillRect(x, 28 - h / 2, 2, h); } }
+      else for (const s of (S.take && S.take.segs) || []) {
+        for (const c2 of S.clips) { if (c2.off) continue; const a = Math.max(s.a, c2.a), b = Math.min(s.b, c2.b); if (b > a) g.fillRect(toEdit(a) * PPS - x0, 16, (b - a) * PPS, 24); }
+      }
       wv.appendChild(c);
     }
-    syncScroll($('playback').currentTime || 0, true);
   }
   function renderClips() {
+    padTimeline(); drawWave();
     const box = $('tlClips'); box.textContent = '';
+    let k = 0;
     S.clips.forEach((c, i) => {
+      if (c.off) return;   // deleted: gone from the strip (↶ Undur brings it back)
+      k++;
       const d = document.createElement('button'); d.type = 'button';
-      d.className = 'tlClip' + (c.off ? ' off' : '') + (i === S.sel ? ' sel' : '');
-      d.style.left = (c.a * PPS) + 'px'; d.style.width = Math.max(4, (c.b - c.a) * PPS) + 'px';
+      d.className = 'tlClip' + (i === S.sel ? ' sel' : '');
+      d.style.left = (toEdit(c.a) * PPS) + 'px'; d.style.width = Math.max(4, (c.b - c.a) * PPS) + 'px';
       // no script text on the clips: it is only an estimate and can differ from what was said (user found it confusing)
-      d.setAttribute('aria-label', 'Klip ' + (i + 1) + ', ' + fmtClock(c.a) + ' hingga ' + fmtClock(c.b) + (c.off ? ', dipadam' : ''));
+      d.setAttribute('aria-label', 'Klip ' + k + ', ' + fmtClock(c.b - c.a) + ' saat');
       d.onclick = () => { S.sel = S.sel === i ? -1 : i; renderClips(); };
       d.addEventListener('mousedown', e => e.preventDefault());   // no focus-scroll: a tap selects, it does not move the strip
       box.appendChild(d);
     });
     const sel = S.clips[S.sel];
-    $('tlDel').disabled = !sel; $('tlDel').textContent = sel && sel.off ? '↩ Pulih' : '🗑 Padam';
+    $('tlDel').disabled = !sel || sel.off;
     $('tlUndo').disabled = !S.undo.length;
     const n = S.clips.filter(c => c.off).length;
-    $('cutN').textContent = S.clips.length + ' klip' + (n ? ' · ' + n + ' dipadam · jadi ' + fmtTime(keptDur()) : '');
+    $('cutN').textContent = k + ' klip' + (n ? ' · ' + n + ' dipadam · jadi ' + fmtTime(keptDur()) : '');
   }
   // the strip follows the video while it plays; the video follows the strip when a finger moves it
   function syncScroll(t, force) {
-    const x = Math.round(t * PPS);
+    const e = toEdit(t), x = Math.round(e * PPS);
     if (force || Math.abs(tl.scrollLeft - x) > 1) { S.progX = x; tl.scrollLeft = x; }
-    $('tlTime').textContent = fmtClock(t) + ' / ' + fmtClock(S.dur || 0);
+    $('tlTime').textContent = fmtClock(e) + ' / ' + fmtClock(keptDur());
   }
   tl.addEventListener('scroll', () => {
     const x = tl.scrollLeft;
     if (S.progX != null && Math.abs(x - S.progX) <= 2) return;   // our own move
     S.progX = null; S.userAt = performance.now();
     const v = $('playback'); if (!v.paused) v.pause();
-    const t = Math.max(0, Math.min((S.dur || 0) - 0.03, x / PPS));
-    $('tlTime').textContent = fmtClock(t) + ' / ' + fmtClock(S.dur || 0);
+    const e = Math.max(0, Math.min(keptDur() - 0.03, x / PPS)), t = toRec(e);
+    $('tlTime').textContent = fmtClock(e) + ' / ' + fmtClock(keptDur());
     cancelAnimationFrame(S.seekRaf); S.seekRaf = requestAnimationFrame(() => { v.currentTime = t; });
   }, { passive: true });
   $('playback').addEventListener('seeked', () => { if (performance.now() - (S.userAt || 0) > 400 && S.clips) syncScroll($('playback').currentTime); });
   $('tlPlay').onclick = () => {
     const v = $('playback');
     if (!v.paused) { v.pause(); return; }
-    const t = v.currentTime, c = S.clips.find(c => t >= c.a && t < c.b);
-    if (c && c.off) { S.until = c.b; S.soloA = c.a; S.soloAt = performance.now(); }   // inside a removed clip: play just that clip
-    else if (t >= (S.dur || 0) - 0.1) v.currentTime = 0;
+    if (toEdit(v.currentTime) >= keptDur() - 0.1) v.currentTime = toRec(0);   // at the end: start again
+    else if (inCut(v.currentTime)) v.currentTime = toRec(toEdit(v.currentTime));
     v.play().catch(() => {});
   };
   $('playback').addEventListener('play', () => { $('tlPlay').textContent = '⏸'; $('tlPlay').setAttribute('aria-label', 'Jeda'); });
   $('playback').addEventListener('pause', () => { $('tlPlay').textContent = '▶'; $('tlPlay').setAttribute('aria-label', 'Main'); });
   $('tlSplit').onclick = () => {
-    const t = $('playback').currentTime, i = S.clips.findIndex(c => t > c.a + 0.1 && t < c.b - 0.1);
+    const t = $('playback').currentTime, i = S.clips.findIndex(c => !c.off && t > c.a + 0.1 && t < c.b - 0.1);
     if (i < 0) { toast('Terlalu dekat dengan hujung klip. Gerakkan garis putih sedikit.'); return; }
-    edit(() => { const c = S.clips[i]; S.clips.splice(i, 1, { a: c.a, b: t, off: c.off }, { a: t, b: c.b, off: c.off }); S.sel = i + 1; });
+    edit(() => { const c = S.clips[i]; S.clips.splice(i, 1, { a: c.a, b: t, off: false }, { a: t, b: c.b, off: false }); S.sel = i + 1; });
   };
+  // after an edit the white line stays at the same place on the strip; the video moves to what is there now
+  function afterEdit() {
+    const v = $('playback'); v.pause();
+    const e = Math.min(toEdit(v.currentTime), Math.max(0, keptDur() - 0.03));
+    v.currentTime = toRec(e); syncScroll(v.currentTime, true);
+  }
   $('tlDel').onclick = () => {
-    const c = S.clips[S.sel]; if (!c) return;
-    if (!c.off && S.clips.filter(x => !x.off).length < 2) { toast('Sekurang-kurangnya satu klip mesti kekal.'); return; }
-    edit(() => { c.off = !c.off; });
+    const c = S.clips[S.sel]; if (!c || c.off) return;
+    if (S.clips.filter(x => !x.off).length < 2) { toast('Sekurang-kurangnya satu klip mesti kekal.'); return; }
+    edit(() => { c.off = true; S.sel = -1; }); afterEdit();
   };
-  $('tlUndo').onclick = () => { if (!S.undo.length) return; S.clips = JSON.parse(S.undo.pop()); S.sel = -1; applyCuts(); renderClips(); };
+  $('tlUndo').onclick = () => { if (!S.undo.length) return; S.clips = JSON.parse(S.undo.pop()); S.sel = -1; applyCuts(); renderClips(); afterEdit(); };
   // playback: a removed clip played on its own stops at its end; otherwise removed clips are skipped
   function playGuard(v) {
     if (!S.clips || !S.clips.length) return;
