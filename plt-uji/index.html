@@ -194,7 +194,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   <div class="wrap">
     <div class="brand">
       <span class="badge gac" aria-hidden="true">PLT</span>
-      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.3</span></div></div>
+      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.3b</span></div></div>
       <button class="reload" id="reloadBtn" type="button" aria-label="Muat semula">↻</button>
     </div>
     <p class="sub">Tampal skrip, tekan Mula. Skrip bergulir di atas skrin, dekat kamera, jadi mata nampak pandang penonton. Lepas rakam, anda dapat fail sari kata <b style="color:var(--gold)">.srt</b> sekali. <b style="color:var(--gold)">Tip:</b> berhenti sekejap (setengah saat) antara ayat, supaya caption tepat.</p>
@@ -792,7 +792,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   }
   function openReview(blob, dur, at, cues, src, take) {
     S.cuesAll = cues || []; S.src = src; S.off = 0;
-    S.blob = blob; S.at = at; S.dur = dur; S.small = null;
+    S.blob = blob; S.at = at; S.dur = dur; S.small = null; S.full = null;
     S.take = take || null; S.parts = buildParts(take && take.segs, dur); S.until = null;
     initClips(); applyCuts();
     if (S.url) URL.revokeObjectURL(S.url);
@@ -1081,14 +1081,46 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   $('playback').addEventListener('pause', () => { if (S.until != null && performance.now() - (S.soloAt || 0) > 300 && $('playback').currentTime < S.until - 0.1) S.until = null; });
   $('playback').addEventListener('seeking', () => { if (S.until != null) { const t = $('playback').currentTime; if (t < S.soloA - 0.5 || t > S.until) S.until = null; } });
   window.__plt = { splitSentences, buildCues, buildCuesAudio, cleanSegs, srtText, buildParts, openReview, makeSmall: (...a) => makeSmall(...a), S };   // for testing
+  // v1.3: after a cut, "Simpan ke Galeri" and "Muat turun" save the CUT video (1080, full quality), never the uncut
+  // take (user: "dua dua hanya save video dipotong"). It is made on the first tap; the share sheet needs a fresh tap.
+  const FULL_BPS = 10e6;
+  const hasCut = () => !!(S.cutR && S.cutR.length) && canCutVideo();
+  const cutName = () => fileName(S.at).replace(/\.(\w+)$/, '_dipotong.mp4');
+  function resetFull() {
+    S.full = null; S.fullBusy = false;
+    $('share').disabled = $('download').disabled = false;
+    $('share').textContent = hasCut() ? 'Simpan video dipotong ke Galeri' : 'Simpan ke Galeri / Kongsi';
+    $('download').textContent = hasCut() ? 'Muat turun video dipotong' : 'Muat turun fail';
+  }
+  async function prepFull(btn) {
+    if (S.fullBusy) return;
+    S.fullBusy = true; $('share').disabled = $('download').disabled = true;
+    const cuts = S.cutR.map(r => r.slice()), key = JSON.stringify(cuts);
+    try {
+      const out = await makeSmall(S.blob, p => btn.textContent = 'Memotong video… ' + Math.min(99, Math.round(p * 100)) + '%', cuts, { side: 1080, bps: FULL_BPS });
+      if (JSON.stringify(S.cutR) !== key) { resetFull(); toast('Potongan berubah semasa memotong. Tekan sekali lagi.'); return; }
+      S.full = out; S.fullBusy = false; $('share').disabled = $('download').disabled = false;
+      $('share').textContent = 'Simpan video dipotong (' + fmtMB(out.size) + ')';
+      $('download').textContent = 'Muat turun video dipotong (' + fmtMB(out.size) + ')';
+      toast('Video dipotong siap (' + fmtTime(keptDur()) + '). Tekan sekali lagi untuk simpan.', 4500);
+    } catch (e) {
+      console.error(e); resetFull();
+      toast('Telefon ini tak dapat potong video. Kemas kini Safari/Chrome dan cuba lagi.', 5000);
+    }
+  }
   $('share').onclick = async () => {
-    const file = new File([S.blob], fileName(S.at), { type: S.blob.type });
+    if (hasCut() && !S.full) { prepFull($('share')); return; }
+    const blob = hasCut() ? S.full : S.blob;
+    const file = new File([blob], hasCut() ? cutName() : fileName(S.at), { type: blob.type });
     try { await navigator.share({ files: [file], title: file.name }); toast('Dihantar. Kalau pilih Simpan Video, ia ada dalam Galeri.'); }
     catch (e) { if (e.name !== 'AbortError') toast('Tak dapat buka menu kongsi. Guna "Muat turun fail".'); }
   };
   $('download').onclick = () => {
-    const a = document.createElement('a'); a.href = S.url; a.download = fileName(S.at);
+    if (hasCut() && !S.full) { prepFull($('download')); return; }
+    const u = hasCut() ? URL.createObjectURL(S.full) : S.url;
+    const a = document.createElement('a'); a.href = u; a.download = hasCut() ? cutName() : fileName(S.at);
     document.body.appendChild(a); a.click(); a.remove();
+    if (u !== S.url) setTimeout(() => URL.revokeObjectURL(u), 60000);
     toast(/iPhone|iPad/.test(ua) ? 'Disimpan dalam app Files → Muat Turun.' : 'Disimpan dalam folder Downloads.', 4500);
   };
   // ---------- small copy for chat uploads (full-quality recording stays as it is) ----------
@@ -1102,6 +1134,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     b.hidden = !ok; b.disabled = false; $('smallInfo').hidden = true;
     const est = (smallBps() + 180e3) * smallDur() / 8 / 1048576;
     b.textContent = (S.cutR && S.cutR.length ? 'Buat video dipotong untuk chat' : 'Buat fail kecil untuk chat') + ' (± ' + Math.max(1, Math.round(est)) + ' MB)';
+    resetFull();
   }
   function loadScript(src) {
     return new Promise((res, rej) => { if (document.querySelector('script[src="' + src + '"]')) return res();
@@ -1155,7 +1188,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     }
     return out;
   }
-  async function makeSmall(blob, onProgress, cuts = []) {
+  async function makeSmall(blob, onProgress, cuts = [], opt = {}) {
     await loadScript('https://cdn.jsdelivr.net/npm/mp4box@0.5.2/dist/mp4box.all.min.js');
     await loadScript('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js');
     // 1. read the recording's samples
@@ -1183,11 +1216,11 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     // 2. size and turn of the output picture (raw camera files can carry a 90° turn)
     const m = vt.matrix || [65536, 0, 0, 0, 65536]; const rot = Math.round(Math.atan2(m[1], m[0]) * 180 / Math.PI);
     const sw = vt.video.width, sh = vt.video.height, turned = Math.abs(rot) === 90;
-    const dw0 = turned ? sh : sw, dh0 = turned ? sw : sh, k = Math.min(1, 720 / Math.min(dw0, dh0));
+    const dw0 = turned ? sh : sw, dh0 = turned ? sw : sh, k = Math.min(1, (opt.side || 720) / Math.min(dw0, dh0));
     const W2 = Math.round(dw0 * k / 2) * 2, H2 = Math.round(dh0 * k / 2) * 2;
     const cv = document.createElement('canvas'); cv.width = W2; cv.height = H2; const g = cv.getContext('2d');
     // 3. encoder + muxer
-    const bps = smallBps();
+    const bps = opt.bps || smallBps();
     let cfg = null;
     for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42e028']) {
       const c = { codec, width: W2, height: H2, bitrate: bps, framerate: 30, avc: { format: 'avc' } };
