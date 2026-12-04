@@ -194,7 +194,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   <div class="wrap">
     <div class="brand">
       <span class="badge gac" aria-hidden="true">PLT</span>
-      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.3b</span></div></div>
+      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.3c</span></div></div>
       <button class="reload" id="reloadBtn" type="button" aria-label="Muat semula">↻</button>
     </div>
     <p class="sub">Tampal skrip, tekan Mula. Skrip bergulir di atas skrin, dekat kamera, jadi mata nampak pandang penonton. Lepas rakam, anda dapat fail sari kata <b style="color:var(--gold)">.srt</b> sekali. <b style="color:var(--gold)">Tip:</b> berhenti sekejap (setengah saat) antara ayat, supaya caption tepat.</p>
@@ -842,8 +842,10 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   }
   const wt = t => Math.max(1, (t.match(/[A-Za-z0-9]/g) || []).length);
   function buildCuesAudio(starts, texts0, segs, dur, skip) {
-    // v1.3: left out = a styled title with no plain letters (e.g. bold unicode "𝗞𝗜𝗦𝗔𝗛"), and sentences in `skip`
-    // (their clip was deleted). Each caption keeps its sentence number `i` in the script.
+    // v1.3: a styled title (bold unicode "𝗞𝗜𝗦𝗔𝗛") is turned into plain letters and kept: it is read aloud, and leaving
+    // it out pushed the first sentence ~3 s early (phone test 4 Dec). Left out: sentences in `skip` (clip deleted) and
+    // lines with no letters at all. Each caption keeps its sentence number `i` in the script.
+    texts0 = texts0.map(t => String(t).normalize('NFKC'));
     const ids = texts0.map((t, i) => i).filter(i => /[A-Za-z0-9]/.test(texts0[i]) && !(skip && skip.has(i)));
     const texts = ids.map(i => texts0[i]), nReached = ids.filter(i => i < starts.length).length;
     if (!segs || !segs.length || !texts.length) return null;
