@@ -154,8 +154,6 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   padding:calc(env(safe-area-inset-top,0px) + 16px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 20px) max(16px,env(safe-area-inset-left,0px))}
 #review video{width:100%;max-height:58vh;border-radius:18px;background:#000;display:block}
 .vwrap{position:relative}
-#capPrev{position:absolute;left:10px;right:10px;bottom:64px;text-align:center;color:#fff;font-weight:800;font-size:15px;line-height:1.3;
-  text-shadow:0 1px 6px rgba(0,0,0,.9),0 0 2px #000;pointer-events:none}
 .srtCard{border:1px solid var(--line);border-radius:16px;background:#17150f;padding:14px;display:grid;gap:10px}
 .srtCard .hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:15px}
 .srtCard .hd b{color:var(--gold)}
@@ -163,6 +161,24 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
 .offRow{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;text-align:center;font-size:13px;color:var(--muted)}
 .offRow button{border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-weight:700;font-size:14px}
 .offRow b{color:var(--fg);font-variant-numeric:tabular-nums}
+/* cut timeline like CapCut: scroll the strip under a fixed white line; clips start split at pauses */
+.tlWrap{position:relative;min-width:0}
+.tl{width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-radius:12px;background:#000}
+.tl::-webkit-scrollbar{display:none}
+.tlIn{position:relative;height:72px}
+.tlTrack{position:absolute;top:0;bottom:0}
+.tlWave{position:absolute;left:0;right:0;top:8px;height:56px}
+.tlWave canvas{position:absolute;top:0;height:56px}
+.tlClips{position:absolute;left:0;right:0;top:4px;bottom:4px}
+.tlClip{position:absolute;top:0;bottom:0;border:2px solid rgba(255,255,255,.7);border-radius:8px;background:none;padding:0}
+.tlClip.sel{border-color:var(--gold);box-shadow:inset 0 0 0 2px var(--gold)}
+.tlHead{position:absolute;left:50%;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:#fff;border-radius:1px;box-shadow:0 0 4px rgba(0,0,0,.8);pointer-events:none}
+.tlBar,.tlBar2{display:grid;gap:8px;align-items:center}
+.tlBar{grid-template-columns:auto 1fr auto}
+.tlBar2{grid-template-columns:1fr 1fr}
+.tb{border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-weight:700;font-size:15px;min-width:48px}
+.tb:disabled{opacity:.35}
+.tlTime{font-variant-numeric:tabular-nums;font-size:14px;color:var(--muted);text-align:center}
 .facts{display:flex;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .facts b{color:var(--fg);font-variant-numeric:tabular-nums}
 .btns{display:grid;gap:10px}
@@ -178,7 +194,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   <div class="wrap">
     <div class="brand">
       <span class="badge gac" aria-hidden="true">PLT</span>
-      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.2</span></div></div>
+      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.3</span></div></div>
       <button class="reload" id="reloadBtn" type="button" aria-label="Muat semula">↻</button>
     </div>
     <p class="sub">Tampal skrip, tekan Mula. Skrip bergulir di atas skrin, dekat kamera, jadi mata nampak pandang penonton. Lepas rakam, anda dapat fail sari kata <b style="color:var(--gold)">.srt</b> sekali. <b style="color:var(--gold)">Tip:</b> berhenti sekejap (setengah saat) antara ayat, supaya caption tepat.</p>
@@ -264,13 +280,30 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
 <section id="review" aria-label="Simpan rakaman" hidden>
   <div class="wrap">
     <h1>Rakaman <span>siap</span></h1>
-    <div class="vwrap"><video id="playback" playsinline controls></video><div id="capPrev" hidden></div></div>
+    <div class="vwrap"><video id="playback" playsinline controls></video></div>
     <div class="facts"><span>Tempoh <b id="fDur">0:00</b></span><span>Saiz <b id="fSize">0 MB</b></span><span>Format <b id="fFmt">MP4</b></span><span id="fResWrap">Resolusi <b id="fRes">–</b></span></div>
+    <div class="srtCard" id="cutCard" hidden>
+      <div class="hd"><b>Potong</b><span id="cutN"></span></div>
+      <div class="tlWrap">
+        <div class="tl" id="tl"><div class="tlIn" id="tlIn"><div class="tlTrack" id="tlTrack"><div class="tlWave" id="tlWave"></div><div class="tlClips" id="tlClips"></div></div></div></div>
+        <div class="tlHead" aria-hidden="true"></div>
+      </div>
+      <div class="tlBar">
+        <button class="tb" id="tlPlay" type="button" aria-label="Main">▶</button>
+        <span class="tlTime" id="tlTime">0:00.0 / 0:00.0</span>
+        <button class="tb" id="tlUndo" type="button" aria-label="Undur" disabled>↶</button>
+      </div>
+      <div class="tlBar2">
+        <button class="tb" id="tlSplit" type="button">✂ Belah</button>
+        <button class="tb" id="tlDel" type="button" disabled>🗑 Padam</button>
+      </div>
+      <p class="sub" style="margin:0;font-size:13px">Leret jalur untuk cari tempat. Klip sudah dibelah ikut jeda: tekan ▶ untuk dengar, tekan klip yang salah, kemudian <b style="color:var(--gold)">🗑 Padam</b> (klip hilang terus; tersilap? tekan <b style="color:var(--gold)">↶</b>). Nak potong di tempat lain? Letak garis putih di situ dan tekan <b style="color:var(--gold)">✂ Belah</b>.</p>
+    </div>
     <div class="srtCard" id="srtCard" hidden>
       <div class="hd"><b>Sari kata (SRT)</b><span id="srtN"></span></div>
-      <div class="offRow"><button id="offM" type="button">− 0.25s</button><span>Masa caption <b id="offV">0.00s</b><br>Caption terlalu awal? Tekan +</span><button id="offP" type="button">+ 0.25s</button></div>
+      <div class="offRow" hidden><button id="offM" type="button">− 0.25s</button><span>Masa caption <b id="offV">0.00s</b></span><button id="offP" type="button">+ 0.25s</button></div>
       <button class="primary" id="srtSave" type="button">Simpan fail SRT</button>
-      <p class="sub" style="margin:0;font-size:13px">Tip: berhenti sekejap antara ayat semasa rakam supaya caption tepat. Mainkan video di atas: caption muncul. Kalau tak sama dengan suara, laraskan, kemudian simpan. Dalam CapCut: Teks → Sari kata automatik → Import.</p>
+      <p class="sub" style="margin:0;font-size:13px">Teks sari kata diambil dari skrip, masanya ikut suara. Tip: berhenti sekejap antara ayat semasa rakam supaya caption tepat. Dalam CapCut: Teks → Sari kata automatik → Import.</p>
     </div>
     <div class="btns">
       <button class="primary" id="share" type="button">Simpan ke Galeri / Kongsi</button>
@@ -472,7 +505,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     if (!v || !v.blob) return;
     $('restoreInfo').textContent = fmtTime(v.dur || 0) + ', ' + fmtMB(v.blob.size) + ', ' + new Date(v.at).toLocaleString('ms-MY', { dateStyle: 'short', timeStyle: 'short' });
     $('restore').hidden = false;
-    $('restoreBtn').onclick = () => { S.mime = v.mime; S.ext = v.ext; S.res = v.res || ''; openReview(v.blob, v.dur || 0, v.at, v.cues || [], v.src); };
+    $('restoreBtn').onclick = () => { S.mime = v.mime; S.ext = v.ext; S.res = v.res || ''; openReview(v.blob, v.dur || 0, v.at, v.cues || [], v.src, v.take); };
     $('restoreDrop').onclick = () => { idb.clear(); $('restore').hidden = true; };
   }
   idb.get().then(showBackup);
@@ -684,6 +717,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
         // speech bursts for the SRT: sound above ~15% of the speech peak; gaps under 0.3 s stay inside one burst
         if (pk > Math.max(0.005, lvl * 0.15)) { const t = performance.now(), c = S.speech[S.speech.length - 1];
           if (c && t - c.b <= 300) c.b = t; else S.speech.push({ a: t, b: t }); }
+        if (S.lv) S.lv.push([performance.now(), Math.min(1, pk / Math.max(lvl, 0.01))]);   // v1.3: waveform for the cut timeline
         const want = Math.min(32, Math.max(1, 0.25 / lvl));
         // turning DOWN is fast (no loud burst), turning UP is slow (no pumping in pauses)
         gain.gain.setTargetAtTime(want, ac.currentTime, want < gain.gain.value ? 0.03 : 0.5);
@@ -695,7 +729,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   }
   async function startRec() {
     // the audio context must start inside the tap itself (iPhone rule), before anything is awaited
-    S.speech = [];
+    S.speech = []; S.lv = [];
     try { S.ac = S.ac || new (window.AudioContext || window.webkitAudioContext)(); S.ac.resume(); } catch { S.ac = null; }
     if (!S.stream) { const ok = await openCamera(); if (!ok) return; }
     $('rec').disabled = true;
@@ -739,9 +773,11 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     const segs = cleanSegs((S.speech || []).map(x => ({ a: Math.max(0, (x.a - S.t0) / 1000 - 0.04), b: (x.b - S.t0) / 1000 + 0.06 })));
     let cues = buildCuesAudio(S.starts || [], S.sentTexts || [], segs, dur), src = 'suara';
     if (!cues) { cues = buildCues(S.starts || [], S.sentTexts || [], dur); src = 'skrol'; }
-    const bak = { blob, dur, at, mime: S.mime, ext: S.ext, res: S.res, cues, src };
+    const levels = (S.lv || []).map(([t, v]) => [+((t - S.t0) / 1000).toFixed(2), +v.toFixed(2)]).filter(x => x[0] >= 0);
+    const take = { segs, starts: (S.starts || []).slice(), texts: (S.sentTexts || []).slice(), levels };
+    const bak = { blob, dur, at, mime: S.mime, ext: S.ext, res: S.res, cues, src, take };
     idb.put(bak).then(ok => ok ? showBackup(bak) : toast('Sandaran gagal (storan telefon mungkin penuh). Simpan video ini sekarang, jangan tutup halaman.', 8000));
-    openReview(blob, dur, at, cues, src);
+    openReview(blob, dur, at, cues, src, take);
   }
   $('rec').onclick = () => { if (S.rec) stopRec(); else startRec(); };
   document.addEventListener('visibilitychange', () => {
@@ -754,9 +790,11 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     const d = new Date(at), p = n => String(n).padStart(2, '0');
     return `rakaman_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${S.ext}`;
   }
-  function openReview(blob, dur, at, cues, src) {
-    S.cues = cues || []; S.src = src; S.off = 0; renderSrtCard();
-    S.blob = blob; S.at = at; S.dur = dur; S.small = null; resetSmall();
+  function openReview(blob, dur, at, cues, src, take) {
+    S.cuesAll = cues || []; S.src = src; S.off = 0;
+    S.blob = blob; S.at = at; S.dur = dur; S.small = null; S.full = null;
+    S.take = take || null; S.parts = buildParts(take && take.segs, dur); S.until = null;
+    initClips(); applyCuts();
     if (S.url) URL.revokeObjectURL(S.url);
     S.url = URL.createObjectURL(blob);
     const pv = $('playback'); pv.src = S.url;
@@ -767,6 +805,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
     $('share').hidden = !canShare; $('shareHint').hidden = !canShare;
     show('review');
+    requestAnimationFrame(buildTimeline);
   }
   // ---------- SRT: one caption per sentence; a long sentence is cut into even parts (no orphan word) ----------
   const wc = t => (t.match(/\S+/g) || []).length;
@@ -802,14 +841,20 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     return out;
   }
   const wt = t => Math.max(1, (t.match(/[A-Za-z0-9]/g) || []).length);
-  function buildCuesAudio(starts, texts, segs, dur) {
+  function buildCuesAudio(starts, texts0, segs, dur, skip) {
+    // v1.3: a styled title (bold unicode "𝗞𝗜𝗦𝗔𝗛") is turned into plain letters and kept: it is read aloud, and leaving
+    // it out pushed the first sentence ~3 s early (phone test 4 Dec). Left out: sentences in `skip` (clip deleted) and
+    // lines with no letters at all. Each caption keeps its sentence number `i` in the script.
+    texts0 = texts0.map(t => String(t).normalize('NFKC'));
+    const ids = texts0.map((t, i) => i).filter(i => /[A-Za-z0-9]/.test(texts0[i]) && !(skip && skip.has(i)));
+    const texts = ids.map(i => texts0[i]), nReached = ids.filter(i => i < starts.length).length;
     if (!segs || !segs.length || !texts.length) return null;
     const D = segs.reduce((a, g) => a + g.b - g.a, 0); if (D < 1.5) return null;
-    const total = texts.reduce((a, t) => a + wt(t), 0), got = texts.slice(0, starts.length).reduce((a, t) => a + wt(t), 0);
+    const total = texts.reduce((a, t) => a + wt(t), 0), got = texts.slice(0, nReached).reduce((a, t) => a + wt(t), 0);
     // the whole script was normally read; if the scroll stopped early and that gives a speaking rate that is more believable, use only that part
     const ok = r => r > 7 && r < 28, near = r => Math.abs(Math.log(r / 14));
     let used = texts, W = total;
-    if (!ok(total / D) || (got && ok(got / D) && near(got / D) < near(total / D) - 0.3)) { if (got && ok(got / D)) { used = texts.slice(0, starts.length); W = got; } else return null; }
+    if (!ok(total / D) || (got && ok(got / D) && near(got / D) < near(total / D) - 0.3)) { if (got && ok(got / D)) { used = texts.slice(0, nReached); W = got; } else return null; }
     const cs = []; let acc = 0; for (const g of segs) { cs.push(acc); acc += g.b - g.a; }
     const mapAt = (x, endSide) => { for (let k = 0; k < segs.length; k++) { const e = cs[k] + segs[k].b - segs[k].a; if (endSide ? x <= e + 1e-9 : x < e) return segs[k].a + Math.max(0, x - cs[k]); } return segs[segs.length - 1].b; };
     // Sentence boundaries: a path through the speaking timeline. A boundary prefers a pause (a burst start, free);
@@ -849,7 +894,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
         const bb = Math.round(words.length * (k + 1) / parts), x0 = bnd[i] + (bnd[i + 1] - bnd[i]) * a / words.length, x1 = bnd[i] + (bnd[i + 1] - bnd[i]) * bb / words.length;
         const s0 = Math.max(mapAt(x0, false), prevEnd); let e0 = mapAt(x1, true) + 0.1;
         if (e0 < s0 + 0.3) e0 = s0 + 0.3;
-        out.push({ s: s0, e: Math.min(e0, dur), t: words.slice(a, bb).join(' ') }); prevEnd = Math.min(e0, dur); a = bb;
+        out.push({ s: s0, e: Math.min(e0, dur), t: words.slice(a, bb).join(' '), i: ids[i] }); prevEnd = Math.min(e0, dur); a = bb;
       }
     });
     // a caption never overlaps the next one
@@ -859,18 +904,20 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   const srtTime = x => { x = Math.max(0, x); const ms = Math.round(x * 1000), p = (n, l = 2) => String(n).padStart(l, '0');
     return p(Math.floor(ms / 3600000)) + ':' + p(Math.floor(ms / 60000) % 60) + ':' + p(Math.floor(ms / 1000) % 60) + ',' + p(ms % 1000, 3); };
   function srtText() {
-    return S.cues.map(c => ({ s: c.s + S.off, e: c.e + S.off, t: c.t })).filter(c => c.e > 0.05 && c.e > c.s)
+    return srtCues().map(c => ({ s: c.s + S.off, e: c.e + S.off, t: c.t })).filter(c => c.e > 0.05 && c.e > c.s)
       .map((c, i) => (i + 1) + '\n' + srtTime(c.s) + ' --> ' + srtTime(c.e) + '\n' + c.t + '\n').join('\n');
   }
   function renderSrtCard() {
     $('srtCard').hidden = !S.cues.length;
     $('srtN').textContent = S.cues.length + ' caption · ikut ' + (S.src === 'suara' ? 'suara' : 'skrol');
+    const cut = S.cutR && S.cutR.length;
+    $('srtSave').textContent = cut ? (canCutVideo() ? 'Simpan fail SRT (untuk video dipotong)' : 'Simpan fail SRT (bertanda [BUANG])') : 'Simpan fail SRT';
     $('offV').textContent = (S.off >= 0 ? '+' : '−') + Math.abs(S.off).toFixed(2) + 's';
     updateCap();
   }
   function updateCap() {
-    const v = $('playback'), t = v.currentTime - S.off, c = S.cues.find(x => t >= x.s && t < x.e), el = $('capPrev');
-    el.hidden = !c; if (c) el.textContent = c.t;
+    // no caption preview on the video (user: script captions next to what was really said are confusing)
+    playGuard($('playback'));
   }
   { const v = $('playback'); let raf = 0;
     const loop = () => { updateCap(); raf = v.paused || v.ended ? 0 : requestAnimationFrame(loop); };
@@ -878,28 +925,218 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     ['seeked', 'pause', 'timeupdate'].forEach(ev => v.addEventListener(ev, updateCap)); }
   $('offM').onclick = () => { S.off = Math.round((S.off - 0.25) * 100) / 100; renderSrtCard(); };
   $('offP').onclick = () => { S.off = Math.round((S.off + 0.25) * 100) / 100; renderSrtCard(); };
-  $('srtSave').onclick = () => saveBlob(new Blob([srtText()], { type: 'text/plain;charset=utf-8' }), fileName(S.at).replace(/\.\w+$/, '.srt'));
-  window.__plt = { splitSentences, buildCues, buildCuesAudio, cleanSegs, srtText, S };   // for testing
+  $('srtSave').onclick = () => saveBlob(new Blob([srtText()], { type: 'text/plain;charset=utf-8' }),
+    fileName(S.at).replace(/\.\w+$/, S.cutR.length && canCutVideo() ? '_kecil.srt' : '.srt'));
+
+  // ---------- cut like CapCut (v1.3) ----------
+  // Clips cover the whole take. They start split at every pause of 0.45 s or more (in the middle of the pause), so a
+  // retake is usually one tap away; ✂ Belah splits anywhere at the white line. A clip that is off is left out of the
+  // playback, the cut video and the SRT.
+  const PPS = 60;   // timeline pixels per second
+  function buildParts(segs, dur) {
+    if (!segs || !segs.length || !dur) return [];
+    const g = [];
+    for (const x of segs) { const l = g[g.length - 1]; if (l && x.a - l.b < 0.45) l.b = x.b; else g.push({ a: x.a, b: x.b }); }
+    return g.map((x, i) => ({ sa: x.a, sb: x.b,
+      a: i ? (g[i - 1].b + x.a) / 2 : 0, b: i + 1 < g.length ? (x.b + g[i + 1].a) / 2 : dur }));
+  }
+  function initClips() {
+    S.clips = S.parts.length ? S.parts.map(p => ({ a: p.a, b: p.b, off: false })) : (S.dur ? [{ a: 0, b: S.dur, off: false }] : []);
+    S.sel = -1; S.undo = [];
+  }
+  function edit(fn) { S.undo.push(JSON.stringify(S.clips)); if (S.undo.length > 60) S.undo.shift(); fn(); applyCuts(); renderClips(); }
+  const keptDur = () => S.dur - S.cutR.reduce((a, r) => a + r[1] - r[0], 0);
+  const shiftAt = t => S.cutR.reduce((a, r) => a + (r[1] <= t ? r[1] - r[0] : r[0] < t ? t - r[0] : 0), 0);
+  const inCut = t => S.cutR.some(r => t >= r[0] && t < r[1]);
+  const canCutVideo = () => 'VideoEncoder' in window && 'VideoDecoder' in window && S.ext === 'mp4';
+  // Captions after a cut: the script is spread over the speech that is kept only (a removed retake no longer takes
+  // a share of the words). S.cues = original timeline (preview); srtCues() = what the file needs.
+  function applyCuts() {
+    const M = [];
+    for (const c of S.clips || []) if (c.off) { const l = M[M.length - 1]; if (l && c.a - l[1] < 0.01) l[1] = c.b; else M.push([c.a, c.b]); }
+    S.cutR = M;
+    let cues = S.cuesAll;
+    if (M.length && S.take) {
+      const keep = S.take.segs.filter(x => !inCut((x.a + x.b) / 2));
+      // a sentence whose captions sat mostly in deleted clips is gone from the video: leave it out of the SRT too,
+      // or the remaining sentences get squeezed and show up early (seen on the first phone test: up to 9.5 s early)
+      const cutLen = (a, b) => M.reduce((n, r) => n + Math.max(0, Math.min(b, r[1]) - Math.max(a, r[0])), 0), tot = {}, gone = {};
+      for (const c of S.cuesAll) if (c.i != null) { tot[c.i] = (tot[c.i] || 0) + c.e - c.s; gone[c.i] = (gone[c.i] || 0) + cutLen(c.s, c.e); }
+      const skip = new Set(Object.keys(tot).filter(i => gone[i] > tot[i] * 0.5).map(Number));
+      cues = (S.src === 'suara' && buildCuesAudio(S.take.starts, S.take.texts, keep, S.dur, skip)) || S.cuesAll.filter(c => !inCut((c.s + c.e) / 2));
+    } else if (M.length) cues = S.cuesAll.filter(c => !inCut((c.s + c.e) / 2));
+    S.cues = cues; S.small = null; resetSmall(); renderSrtCard();
+  }
+  function srtCues() {
+    if (!S.cutR.length) return S.cues;
+    if (canCutVideo()) return S.cues.map(c => ({ s: c.s - shiftAt(c.s), e: c.e - shiftAt(c.e), t: c.t })).filter(c => c.e - c.s > 0.05);
+    return S.cues.concat(S.cutR.map(r => ({ s: r[0], e: r[1], t: '[BUANG]' }))).sort((x, y) => x.s - y.s);
+  }
+  const fmtClock = s => Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0');
+  const tl = $('tl');
+  // The strip shows the EDITED take, like CapCut: a deleted clip disappears and the clips after it close the gap.
+  // e = time on the strip (kept clips back to back), t = time in the recording (what the video element plays).
+  const toEdit = t => t - shiftAt(t);
+  function toRec(e) {
+    let acc = 0, last = 0;
+    for (const c of S.clips) { if (c.off) continue; const len = c.b - c.a; if (e < acc + len) return c.a + (e - acc); acc += len; last = c.b; }
+    return Math.max(0, last - 0.03);
+  }
+  function padTimeline() {
+    const half = Math.round(tl.clientWidth / 2), W = Math.max(1, Math.round(keptDur() * PPS));
+    $('tlIn').style.width = (W + half * 2) + 'px'; $('tlTrack').style.left = half + 'px'; $('tlTrack').style.width = W + 'px';
+  }
+  window.addEventListener('resize', () => { if (!$('review').hidden && S.clips) { padTimeline(); syncScroll($('playback').currentTime, true); } });
+  function buildTimeline() {
+    $('cutCard').hidden = !S.dur || !S.clips.length;
+    if ($('cutCard').hidden) return;
+    renderClips();
+    syncScroll($('playback').currentTime || 0, true);
+  }
+  // only the yellow voice bars (user's choice: no pictures, no text): sound levels logged while recording;
+  // older takes: the speech bursts. Drawn at their place on the edited strip, so a deleted clip's sound is gone too.
+  function drawWave() {
+    const W = Math.max(1, Math.round(keptDur() * PPS)), wv = $('tlWave'); wv.textContent = '';
+    const L = S.take && S.take.levels && S.take.levels.length ? S.take.levels : null;
+    for (let x0 = 0; x0 < W; x0 += 600) {
+      const w = Math.min(600, W - x0), c = document.createElement('canvas'); c.width = w; c.height = 56; c.style.left = x0 + 'px'; c.style.width = w + 'px';
+      const g = c.getContext('2d'); g.fillStyle = 'rgba(247,178,40,.85)';
+      if (L) { for (const [t, v] of L) { if (inCut(t)) continue; const x = toEdit(t) * PPS - x0; if (x < -3 || x > w) continue; const h = Math.max(2, v * 52); g.fillRect(x, 28 - h / 2, 2, h); } }
+      else for (const s of (S.take && S.take.segs) || []) {
+        for (const c2 of S.clips) { if (c2.off) continue; const a = Math.max(s.a, c2.a), b = Math.min(s.b, c2.b); if (b > a) g.fillRect(toEdit(a) * PPS - x0, 16, (b - a) * PPS, 24); }
+      }
+      wv.appendChild(c);
+    }
+  }
+  function renderClips() {
+    padTimeline(); drawWave();
+    const box = $('tlClips'); box.textContent = '';
+    let k = 0;
+    S.clips.forEach((c, i) => {
+      if (c.off) return;   // deleted: gone from the strip (↶ Undur brings it back)
+      k++;
+      const d = document.createElement('button'); d.type = 'button';
+      d.className = 'tlClip' + (i === S.sel ? ' sel' : '');
+      d.style.left = (toEdit(c.a) * PPS) + 'px'; d.style.width = Math.max(4, (c.b - c.a) * PPS) + 'px';
+      // no script text on the clips: it is only an estimate and can differ from what was said (user found it confusing)
+      d.setAttribute('aria-label', 'Klip ' + k + ', ' + fmtClock(c.b - c.a) + ' saat');
+      d.onclick = () => { S.sel = S.sel === i ? -1 : i; renderClips(); };
+      d.addEventListener('mousedown', e => e.preventDefault());   // no focus-scroll: a tap selects, it does not move the strip
+      box.appendChild(d);
+    });
+    const sel = S.clips[S.sel];
+    $('tlDel').disabled = !sel || sel.off;
+    $('tlUndo').disabled = !S.undo.length;
+    const n = S.clips.filter(c => c.off).length;
+    $('cutN').textContent = k + ' klip' + (n ? ' · ' + n + ' dipadam · jadi ' + fmtTime(keptDur()) : '');
+  }
+  // the strip follows the video while it plays; the video follows the strip when a finger moves it
+  function syncScroll(t, force) {
+    const e = toEdit(t), x = Math.round(e * PPS);
+    if (force || Math.abs(tl.scrollLeft - x) > 1) { S.progX = x; tl.scrollLeft = x; }
+    $('tlTime').textContent = fmtClock(e) + ' / ' + fmtClock(keptDur());
+  }
+  tl.addEventListener('scroll', () => {
+    const x = tl.scrollLeft;
+    if (S.progX != null && Math.abs(x - S.progX) <= 2) return;   // our own move
+    S.progX = null; S.userAt = performance.now();
+    const v = $('playback'); if (!v.paused) v.pause();
+    const e = Math.max(0, Math.min(keptDur() - 0.03, x / PPS)), t = toRec(e);
+    $('tlTime').textContent = fmtClock(e) + ' / ' + fmtClock(keptDur());
+    cancelAnimationFrame(S.seekRaf); S.seekRaf = requestAnimationFrame(() => { v.currentTime = t; });
+  }, { passive: true });
+  $('playback').addEventListener('seeked', () => { if (performance.now() - (S.userAt || 0) > 400 && S.clips) syncScroll($('playback').currentTime); });
+  $('tlPlay').onclick = () => {
+    const v = $('playback');
+    if (!v.paused) { v.pause(); return; }
+    if (toEdit(v.currentTime) >= keptDur() - 0.1) v.currentTime = toRec(0);   // at the end: start again
+    else if (inCut(v.currentTime)) v.currentTime = toRec(toEdit(v.currentTime));
+    v.play().catch(() => {});
+  };
+  $('playback').addEventListener('play', () => { $('tlPlay').textContent = '⏸'; $('tlPlay').setAttribute('aria-label', 'Jeda'); });
+  $('playback').addEventListener('pause', () => { $('tlPlay').textContent = '▶'; $('tlPlay').setAttribute('aria-label', 'Main'); });
+  $('tlSplit').onclick = () => {
+    const t = $('playback').currentTime, i = S.clips.findIndex(c => !c.off && t > c.a + 0.1 && t < c.b - 0.1);
+    if (i < 0) { toast('Terlalu dekat dengan hujung klip. Gerakkan garis putih sedikit.'); return; }
+    edit(() => { const c = S.clips[i]; S.clips.splice(i, 1, { a: c.a, b: t, off: false }, { a: t, b: c.b, off: false }); S.sel = i + 1; });
+  };
+  // after an edit the white line stays at the same place on the strip; the video moves to what is there now
+  function afterEdit() {
+    const v = $('playback'); v.pause();
+    const e = Math.min(toEdit(v.currentTime), Math.max(0, keptDur() - 0.03));
+    v.currentTime = toRec(e); syncScroll(v.currentTime, true);
+  }
+  $('tlDel').onclick = () => {
+    const c = S.clips[S.sel]; if (!c || c.off) return;
+    if (S.clips.filter(x => !x.off).length < 2) { toast('Sekurang-kurangnya satu klip mesti kekal.'); return; }
+    edit(() => { c.off = true; S.sel = -1; }); afterEdit();
+  };
+  $('tlUndo').onclick = () => { if (!S.undo.length) return; S.clips = JSON.parse(S.undo.pop()); S.sel = -1; applyCuts(); renderClips(); afterEdit(); };
+  // playback: a removed clip played on its own stops at its end; otherwise removed clips are skipped
+  function playGuard(v) {
+    if (!S.clips || !S.clips.length) return;
+    const t = v.currentTime;
+    if (S.until != null) { if (!v.paused && t >= S.until) { v.pause(); S.until = null; } }
+    else if (!v.paused && S.cutR.length) { const r = S.cutR.find(r => t >= r[0] - 0.03 && t < r[1] - 0.03); if (r) v.currentTime = Math.min(r[1], (v.duration || S.dur) - 0.05); }
+    if (!v.paused) syncScroll(t);
+  }
+  $('playback').addEventListener('pause', () => { if (S.until != null && performance.now() - (S.soloAt || 0) > 300 && $('playback').currentTime < S.until - 0.1) S.until = null; });
+  $('playback').addEventListener('seeking', () => { if (S.until != null) { const t = $('playback').currentTime; if (t < S.soloA - 0.5 || t > S.until) S.until = null; } });
+  window.__plt = { splitSentences, buildCues, buildCuesAudio, cleanSegs, srtText, buildParts, openReview, makeSmall: (...a) => makeSmall(...a), S };   // for testing
+  // v1.3: after a cut, "Simpan ke Galeri" and "Muat turun" save the CUT video (1080, full quality), never the uncut
+  // take (user: "dua dua hanya save video dipotong"). It is made on the first tap; the share sheet needs a fresh tap.
+  const FULL_BPS = 10e6;
+  const hasCut = () => !!(S.cutR && S.cutR.length) && canCutVideo();
+  const cutName = () => fileName(S.at).replace(/\.(\w+)$/, '_dipotong.mp4');
+  function resetFull() {
+    S.full = null; S.fullBusy = false;
+    $('share').disabled = $('download').disabled = false;
+    $('share').textContent = hasCut() ? 'Simpan video dipotong ke Galeri' : 'Simpan ke Galeri / Kongsi';
+    $('download').textContent = hasCut() ? 'Muat turun video dipotong' : 'Muat turun fail';
+  }
+  async function prepFull(btn) {
+    if (S.fullBusy) return;
+    S.fullBusy = true; $('share').disabled = $('download').disabled = true;
+    const cuts = S.cutR.map(r => r.slice()), key = JSON.stringify(cuts);
+    try {
+      const out = await makeSmall(S.blob, p => btn.textContent = 'Memotong video… ' + Math.min(99, Math.round(p * 100)) + '%', cuts, { side: 1080, bps: FULL_BPS });
+      if (JSON.stringify(S.cutR) !== key) { resetFull(); toast('Potongan berubah semasa memotong. Tekan sekali lagi.'); return; }
+      S.full = out; S.fullBusy = false; $('share').disabled = $('download').disabled = false;
+      $('share').textContent = 'Simpan video dipotong (' + fmtMB(out.size) + ')';
+      $('download').textContent = 'Muat turun video dipotong (' + fmtMB(out.size) + ')';
+      toast('Video dipotong siap (' + fmtTime(keptDur()) + '). Tekan sekali lagi untuk simpan.', 4500);
+    } catch (e) {
+      console.error(e); resetFull();
+      toast('Telefon ini tak dapat potong video. Kemas kini Safari/Chrome dan cuba lagi.', 5000);
+    }
+  }
   $('share').onclick = async () => {
-    const file = new File([S.blob], fileName(S.at), { type: S.blob.type });
+    if (hasCut() && !S.full) { prepFull($('share')); return; }
+    const blob = hasCut() ? S.full : S.blob;
+    const file = new File([blob], hasCut() ? cutName() : fileName(S.at), { type: blob.type });
     try { await navigator.share({ files: [file], title: file.name }); toast('Dihantar. Kalau pilih Simpan Video, ia ada dalam Galeri.'); }
     catch (e) { if (e.name !== 'AbortError') toast('Tak dapat buka menu kongsi. Guna "Muat turun fail".'); }
   };
   $('download').onclick = () => {
-    const a = document.createElement('a'); a.href = S.url; a.download = fileName(S.at);
+    if (hasCut() && !S.full) { prepFull($('download')); return; }
+    const u = hasCut() ? URL.createObjectURL(S.full) : S.url;
+    const a = document.createElement('a'); a.href = u; a.download = hasCut() ? cutName() : fileName(S.at);
     document.body.appendChild(a); a.click(); a.remove();
+    if (u !== S.url) setTimeout(() => URL.revokeObjectURL(u), 60000);
     toast(/iPhone|iPad/.test(ua) ? 'Disimpan dalam app Files → Muat Turun.' : 'Disimpan dalam folder Downloads.', 4500);
   };
   // ---------- small copy for chat uploads (full-quality recording stays as it is) ----------
   // Re-encodes a copy on the phone with WebCodecs: picture 720 wide, bitrate chosen so the file is about
   // SMALL_MB, sound copied as it is (no quality loss). Needs iOS 16.4+ / a recent Chrome; hidden otherwise.
   const SMALL_MB = 24;
-  const smallBps = () => Math.round(Math.min(4e6, Math.max(1.2e6, SMALL_MB * 8e6 / Math.max(1, S.dur || 60) - 180e3)));
+  const smallDur = () => (S.cutR && S.cutR.length ? keptDur() : S.dur) || 60;
+  const smallBps = () => Math.round(Math.min(4e6, Math.max(1.2e6, SMALL_MB * 8e6 / Math.max(1, smallDur()) - 180e3)));
   function resetSmall() {
     const b = $('small'), ok = 'VideoEncoder' in window && 'VideoDecoder' in window && S.ext === 'mp4';
     b.hidden = !ok; b.disabled = false; $('smallInfo').hidden = true;
-    const est = (smallBps() + 180e3) * (S.dur || 0) / 8 / 1048576;
-    b.textContent = 'Buat fail kecil untuk chat (± ' + Math.max(1, Math.round(est)) + ' MB)';
+    const est = (smallBps() + 180e3) * smallDur() / 8 / 1048576;
+    b.textContent = (S.cutR && S.cutR.length ? 'Buat video dipotong untuk chat' : 'Buat fail kecil untuk chat') + ' (± ' + Math.max(1, Math.round(est)) + ' MB)';
+    resetFull();
   }
   function loadScript(src) {
     return new Promise((res, rej) => { if (document.querySelector('script[src="' + src + '"]')) return res();
@@ -953,7 +1190,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     }
     return out;
   }
-  async function makeSmall(blob, onProgress) {
+  async function makeSmall(blob, onProgress, cuts = [], opt = {}) {
     await loadScript('https://cdn.jsdelivr.net/npm/mp4box@0.5.2/dist/mp4box.all.min.js');
     await loadScript('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js');
     // 1. read the recording's samples
@@ -973,15 +1210,19 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
       mp4.start(); mp4.flush();
     }
     const entry = id => mp4.getTrackById(id).mdia.minf.stbl.stsd.entries[0];
+    // v1.3 cuts (seconds of the recording): frames and sound inside them are left out, later ones move earlier
+    const sec = (v, ts) => v / ts, t0 = Math.min(...[vt, at].filter(Boolean).map(t => samples[t.id].length ? sec(samples[t.id][0].cts, t.timescale) : 0));
+    const cutIn = t => cuts.some(r => t >= r[0] && t < r[1]);
+    const cutShift = t => cuts.reduce((a, r) => a + (r[1] <= t ? r[1] - r[0] : 0), 0);
     const boxBytes = box => { const s = new DataStream(undefined, 0, DataStream.BIG_ENDIAN); box.write(s); return new Uint8Array(s.buffer, 8); };
     // 2. size and turn of the output picture (raw camera files can carry a 90° turn)
     const m = vt.matrix || [65536, 0, 0, 0, 65536]; const rot = Math.round(Math.atan2(m[1], m[0]) * 180 / Math.PI);
     const sw = vt.video.width, sh = vt.video.height, turned = Math.abs(rot) === 90;
-    const dw0 = turned ? sh : sw, dh0 = turned ? sw : sh, k = Math.min(1, 720 / Math.min(dw0, dh0));
+    const dw0 = turned ? sh : sw, dh0 = turned ? sw : sh, k = Math.min(1, (opt.side || 720) / Math.min(dw0, dh0));
     const W2 = Math.round(dw0 * k / 2) * 2, H2 = Math.round(dh0 * k / 2) * 2;
     const cv = document.createElement('canvas'); cv.width = W2; cv.height = H2; const g = cv.getContext('2d');
     // 3. encoder + muxer
-    const bps = smallBps();
+    const bps = opt.bps || smallBps();
     let cfg = null;
     for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42e028']) {
       const c = { codec, width: W2, height: H2, bitrate: bps, framerate: 30, avc: { format: 'avc' } };
@@ -992,14 +1233,18 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     const muxer = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), fastStart: 'in-memory', firstTimestampBehavior: 'cross-track-offset',
       video: { codec: 'avc', width: W2, height: H2 },
       audio: at ? { codec: 'aac', numberOfChannels: at.audio.channel_count, sampleRate: at.audio.sample_rate } : undefined });
-    let fail = null, done = 0; const total = samples[vt.id].length;
+    let fail = null, done = 0, seen = 0, lastCut = false; const total = samples[vt.id].length;
     const enc = new VideoEncoder({ output: (ch, meta) => muxer.addVideoChunk(ch, meta), error: e => fail = e });
     enc.configure(cfg);
     const dec = new VideoDecoder({ error: e => fail = e, output: f => {
+      seen++; onProgress(seen / total);
+      const ft = f.timestamp / 1e6 - t0;
+      if (cutIn(ft)) { f.close(); lastCut = true; return; }
+      const ts = Math.round((ft - cutShift(ft)) * 1e6);
       g.save(); g.translate(W2 / 2, H2 / 2); if (rot) g.rotate(rot * Math.PI / 180);
       const fw = turned ? H2 : W2, fh = turned ? W2 : H2; g.drawImage(f, -fw / 2, -fh / 2, fw, fh); g.restore();
-      const nf = new VideoFrame(cv, { timestamp: f.timestamp, duration: f.duration || 33333 }); f.close();
-      enc.encode(nf, { keyFrame: done % 60 === 0 }); nf.close(); done++; onProgress(done / total);
+      const nf = new VideoFrame(cv, { timestamp: cuts.length ? ts : f.timestamp, duration: f.duration || 33333 }); f.close();
+      enc.encode(nf, { keyFrame: done % 60 === 0 || lastCut }); nf.close(); done++; lastCut = false;
     } });
     const ve = entry(vt.id);
     dec.configure({ codec: vt.codec, codedWidth: sw, codedHeight: sh, description: boxBytes(ve.avcC || ve.hvcC) });
@@ -1014,7 +1259,13 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     if (at) {
       const esd = aEntry.esds && aEntry.esds.esd; const dsi = esd && esd.descs[0] && esd.descs[0].descs[0];
       const meta = { decoderConfig: { codec: 'mp4a.40.2', numberOfChannels: at.audio.channel_count, sampleRate: at.audio.sample_rate, description: dsi ? new Uint8Array(dsi.data) : undefined } };
-      samples[at.id].forEach((s, i) => muxer.addAudioChunkRaw(s.data, 'key', us(s.cts, s.timescale), us(s.duration, s.timescale), i === 0 ? meta : undefined));
+      let first = true;
+      for (const s of samples[at.id]) {
+        const t = sec(s.cts, s.timescale) - t0;
+        if (cutIn(t)) continue;
+        const ts = cuts.length ? Math.round((t - cutShift(t)) * 1e6) : us(s.cts, s.timescale);
+        muxer.addAudioChunkRaw(s.data, 'key', ts, us(s.duration, s.timescale), first ? meta : undefined); first = false;
+      }
     }
     muxer.finalize(); dec.close(); enc.close();
     return new Blob([muxer.target.buffer], { type: 'video/mp4' });
@@ -1032,10 +1283,13 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     const b = $('small'), name = fileName(S.at).replace(/\.(\w+)$/, '_kecil.mp4');
     if (S.small) { saveBlob(S.small, name); return; }   // second tap: save (the share sheet needs a fresh tap)
     b.disabled = true; b.textContent = 'Memampatkan… 0%';
+    const cuts = S.cutR.map(r => r.slice()), key = JSON.stringify(cuts);
     try {
-      S.small = await makeSmall(S.blob, p => b.textContent = 'Memampatkan… ' + Math.min(99, Math.round(p * 100)) + '%');
+      const out = await makeSmall(S.blob, p => b.textContent = 'Memampatkan… ' + Math.min(99, Math.round(p * 100)) + '%', cuts);
+      if (JSON.stringify(S.cutR) !== key) { resetSmall(); toast('Potongan berubah semasa memampatkan. Tekan sekali lagi.'); return; }
+      S.small = out;
       b.disabled = false; b.textContent = 'Simpan fail kecil (' + fmtMB(S.small.size) + ')';
-      $('smallInfo').textContent = 'Fail kecil siap: ' + fmtMB(S.small.size) + ', 720p. Tekan butang di atas untuk simpan atau kongsi.'; $('smallInfo').hidden = false;
+      $('smallInfo').textContent = (cuts.length ? 'Video dipotong siap: ' + fmtTime(keptDur()) + ', ' : 'Fail kecil siap: ') + fmtMB(S.small.size) + ', 720p. Tekan butang di atas untuk simpan atau kongsi.' + (cuts.length ? ' Simpan juga fail SRT di atas: masanya ikut video yang dipotong.' : ''); $('smallInfo').hidden = false;
     } catch (e) {
       console.error(e); b.hidden = true; S.small = null;
       toast('Telefon ini tak dapat buat fail kecil. Guna fail biasa.', 4500);
