@@ -194,7 +194,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   <div class="wrap">
     <div class="brand">
       <span class="badge gac" aria-hidden="true">PLT</span>
-      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.3c</span></div></div>
+      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.3d</span></div></div>
       <button class="reload" id="reloadBtn" type="button" aria-label="Muat semula">↻</button>
     </div>
     <p class="sub">Tampal skrip, tekan Mula. Skrip bergulir di atas skrin, dekat kamera, jadi mata nampak pandang penonton. Lepas rakam, anda dapat fail sari kata <b style="color:var(--gold)">.srt</b> sekali. <b style="color:var(--gold)">Tip:</b> berhenti sekejap (setengah saat) antara ayat, supaya caption tepat.</p>
@@ -226,7 +226,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
       <div class="row" style="grid-template-columns:1fr"><input id="size" type="range" min="22" max="60" step="1" value="34"></div>
     </div>
     <div>
-      <div class="row"><label class="cap" for="speed">Laju gulir</label><span class="val" id="speedSetVal">4</span></div>
+      <div class="row"><label class="cap" for="speed">Kelajuan prompter</label><span class="val" id="speedSetVal">4</span></div>
       <div class="row" style="grid-template-columns:1fr"><input id="speed" type="range" min="1" max="10" step="1" value="4"></div>
     </div>
 
@@ -294,10 +294,10 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
         <button class="tb" id="tlUndo" type="button" aria-label="Undur" disabled>↶</button>
       </div>
       <div class="tlBar2">
-        <button class="tb" id="tlSplit" type="button">✂ Belah</button>
+        <button class="tb" id="tlSplit" type="button">✂ Potong</button>
         <button class="tb" id="tlDel" type="button" disabled>🗑 Padam</button>
       </div>
-      <p class="sub" style="margin:0;font-size:13px">Leret jalur untuk cari tempat. Klip sudah dibelah ikut jeda: tekan ▶ untuk dengar, tekan klip yang salah, kemudian <b style="color:var(--gold)">🗑 Padam</b> (klip hilang terus; tersilap? tekan <b style="color:var(--gold)">↶</b>). Nak potong di tempat lain? Letak garis putih di situ dan tekan <b style="color:var(--gold)">✂ Belah</b>.</p>
+      <p class="sub" style="margin:0;font-size:13px">Leret jalur untuk cari tempat. Klip sudah dipotong ikut jeda: tekan ▶ untuk dengar, tekan klip yang salah, kemudian <b style="color:var(--gold)">🗑 Padam</b> (klip hilang terus; tersilap? tekan <b style="color:var(--gold)">↶</b>). Nak potong di tempat lain? Letak garis putih di situ dan tekan <b style="color:var(--gold)">✂ Potong</b>.</p>
     </div>
     <div class="srtCard" id="srtCard" hidden>
       <div class="hd"><b>Sari kata (SRT)</b><span id="srtN"></span></div>
@@ -930,7 +930,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
 
   // ---------- cut like CapCut (v1.3) ----------
   // Clips cover the whole take. They start split at every pause of 0.45 s or more (in the middle of the pause), so a
-  // retake is usually one tap away; ✂ Belah splits anywhere at the white line. A clip that is off is left out of the
+  // retake is usually one tap away; ✂ Potong splits anywhere at the white line. A clip that is off is left out of the
   // playback, the cut video and the SRT.
   const PPS = 60;   // timeline pixels per second
   function buildParts(segs, dur) {
