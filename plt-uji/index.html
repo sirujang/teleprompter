@@ -194,7 +194,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   <div class="wrap">
     <div class="brand">
       <span class="badge gac" aria-hidden="true">PLT</span>
-      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.3d</span></div></div>
+      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.3e</span></div></div>
       <button class="reload" id="reloadBtn" type="button" aria-label="Muat semula">↻</button>
     </div>
     <p class="sub">Tampal skrip, tekan Mula. Skrip bergulir di atas skrin, dekat kamera, jadi mata nampak pandang penonton. Lepas rakam, anda dapat fail sari kata <b style="color:var(--gold)">.srt</b> sekali. <b style="color:var(--gold)">Tip:</b> berhenti sekejap (setengah saat) antara ayat, supaya caption tepat.</p>
@@ -1130,7 +1130,15 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   // SMALL_MB, sound copied as it is (no quality loss). Needs iOS 16.4+ / a recent Chrome; hidden otherwise.
   const SMALL_MB = 24;
   const smallDur = () => (S.cutR && S.cutR.length ? keptDur() : S.dur) || 60;
-  const smallBps = () => Math.round(Math.min(4e6, Math.max(1.2e6, SMALL_MB * 8e6 / Math.max(1, smallDur()) - 180e3)));
+  // v1.3.2: the chat file must stay under claude.ai's 30 MB, also for long takes (a student's file was 34 MB).
+  // Up to ~2.5 min: 720 wide, >= 1.2 Mbps. Longer: 540 wide with a lower floor, so the size still fits.
+  const LIMIT_MB = 29;
+  function smallPlan() {
+    const want = SMALL_MB * 8e6 / Math.max(1, smallDur()) - 180e3;
+    const side = want < 1.2e6 ? 540 : 720;
+    return { side, bps: Math.round(Math.min(4e6, Math.max(side === 720 ? 1.2e6 : 0.3e6, want))) };
+  }
+  const smallBps = () => smallPlan().bps;
   function resetSmall() {
     const b = $('small'), ok = 'VideoEncoder' in window && 'VideoDecoder' in window && S.ext === 'mp4';
     b.hidden = !ok; b.disabled = false; $('smallInfo').hidden = true;
@@ -1285,11 +1293,18 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     b.disabled = true; b.textContent = 'Memampatkan… 0%';
     const cuts = S.cutR.map(r => r.slice()), key = JSON.stringify(cuts);
     try {
-      const out = await makeSmall(S.blob, p => b.textContent = 'Memampatkan… ' + Math.min(99, Math.round(p * 100)) + '%', cuts);
+      const plan = smallPlan(); let side = plan.side;
+      let out = await makeSmall(S.blob, p => b.textContent = 'Memampatkan… ' + Math.min(99, Math.round(p * 100)) + '%', cuts, plan);
+      // a phone encoder can overshoot the bitrate it was given: if the file is still too big, once more, smaller
+      if (out.size > LIMIT_MB * 1048576) {
+        const k = (25 * 1048576) / out.size, bps = Math.max(0.25e6, Math.round((plan.bps + 180e3) * k - 180e3));
+        side = 540;
+        out = await makeSmall(S.blob, p => b.textContent = 'Memampatkan lagi… ' + Math.min(99, Math.round(p * 100)) + '%', cuts, { side: 540, bps });
+      }
       if (JSON.stringify(S.cutR) !== key) { resetSmall(); toast('Potongan berubah semasa memampatkan. Tekan sekali lagi.'); return; }
       S.small = out;
       b.disabled = false; b.textContent = 'Simpan fail kecil (' + fmtMB(S.small.size) + ')';
-      $('smallInfo').textContent = (cuts.length ? 'Video dipotong siap: ' + fmtTime(keptDur()) + ', ' : 'Fail kecil siap: ') + fmtMB(S.small.size) + ', 720p. Tekan butang di atas untuk simpan atau kongsi.' + (cuts.length ? ' Simpan juga fail SRT di atas: masanya ikut video yang dipotong.' : ''); $('smallInfo').hidden = false;
+      $('smallInfo').textContent = (cuts.length ? 'Video dipotong siap: ' + fmtTime(keptDur()) + ', ' : 'Fail kecil siap: ') + fmtMB(S.small.size) + ', ' + side + 'p. Tekan butang di atas untuk simpan atau kongsi.' + (cuts.length ? ' Simpan juga fail SRT di atas: masanya ikut video yang dipotong.' : ''); $('smallInfo').hidden = false;
     } catch (e) {
       console.error(e); b.hidden = true; S.small = null;
       toast('Telefon ini tak dapat buat fail kecil. Guna fail biasa.', 4500);
