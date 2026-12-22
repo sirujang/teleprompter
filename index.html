@@ -154,7 +154,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   <div class="wrap">
     <div class="brand">
       <span class="badge" aria-hidden="true">SU</span>
-      <div><h1><span>SU</span> Prompter</h1><div class="by">by Sir Ujang · <span style="color:var(--muted);opacity:.7">v1.6</span></div></div>
+      <div><h1><span>SU</span> Prompter</h1><div class="by">by Sir Ujang · <span style="color:var(--muted);opacity:.7">v1.7</span></div></div>
     </div>
     <p class="sub">Tampal skrip, tekan Mula. Skrip bergulir di atas skrin, dekat kamera, jadi mata nampak pandang penonton.</p>
 
@@ -243,6 +243,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     <div class="facts"><span>Tempoh <b id="fDur">0:00</b></span><span>Saiz <b id="fSize">0 MB</b></span><span>Format <b id="fFmt">MP4</b></span><span id="fResWrap">Resolusi <b id="fRes">–</b></span></div>
     <div class="btns">
       <button class="primary" id="share" type="button">Simpan ke Galeri / Kongsi</button>
+      <div id="saveErr" role="alert" hidden style="border:1px solid #d9a93a;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.5"><b id="saveErrT"></b><div id="saveErrM" style="margin-top:4px"></div><div id="saveErrD" style="margin-top:6px;opacity:.7;font-size:12px"></div></div>
       <button class="secondary" id="download" type="button">Muat turun fail</button>
       <button class="secondary" id="small" type="button" hidden>Buat fail kecil untuk chat</button>
       <p class="sub" id="smallInfo" style="margin:0" hidden></p>
@@ -601,7 +602,15 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     if (!S.stream) { const ok = await openCamera(); if (!ok) return; }
     $('rec').disabled = true;
     await countdown();
-    [S.mime, S.ext] = pickMime(); S.chunks = [];
+    try { beginRec(); }
+    catch (e) {   // the phone refused to start its recorder: put the screen back instead of leaving it locked
+      S.rec = null; clearInterval(S.timerId); clearInterval(S.watchId); stopScroll(); recCleanup(); recIdle();
+      toast('Rakaman tak dapat dimulakan (' + (e.name || 'ralat') + '). Tutup app lain dan cuba lagi.', 7000);
+    }
+  }
+  function beginRec() {
+    [S.mime, S.ext] = pickMime(); const chunks = S.chunks = [];
+    S.stopAt = 0; S.recErr = false; S.warned = false;
     const vtrack = cropStream() || S.stream.getVideoTracks()[0];   // 9:16 file; the raw 4:3 camera only if this browser cannot crop
     const atrack = boostAudio() || S.stream.getAudioTracks()[0];   // lifted voice; the raw mic if Web Audio is missing
     const recStream = new MediaStream([vtrack, atrack].filter(Boolean));
@@ -610,9 +619,13 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     } catch { S.rec = new MediaRecorder(recStream); }
     S.mime = S.rec.mimeType || S.mime;
     if (/webm/.test(S.mime)) S.ext = 'webm';
-    S.rec.ondataavailable = e => { if (e.data && e.data.size) S.chunks.push(e.data); };
-    S.rec.onstop = finishRec;
-    S.rec.start(1000);
+    const rec = S.rec;
+    rec.ondataavailable = e => { if (e.data && e.data.size) { chunks.push(e.data); S.lastData = performance.now(); } };
+    rec.onstop = () => finishRec(rec);
+    rec.onerror = () => { if (S.rec === rec) { S.recErr = true; stopRec(); } };
+    rec.start(1000);
+    S.lastData = performance.now();
+    S.watchId = setInterval(() => watchRec(rec), 500);
     S.t0 = performance.now();
     $('rec').disabled = false; $('rec').classList.add('on'); $('rec').setAttribute('aria-label', 'Henti rakam');
     $('topbar').hidden = false; $('time').textContent = '0:00';
@@ -620,17 +633,45 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     $('back').disabled = true; $('back').style.opacity = .35;
     startScroll();
   }
-  function stopRec() { if (S.rec && S.rec.state !== 'inactive') S.rec.stop(); }
-  function finishRec() {
-    const dur = (performance.now() - S.t0) / 1000;
+  // v1.3f: the screen used to wait for the phone's "stopped" event for ever. If the recorder dies or never
+  // answers, watchRec() now ends the take itself and keeps every second that was already received.
+  function stopRec() {
+    const rec = S.rec; if (!rec || S.stopAt) return;
+    S.stopAt = performance.now();
     clearInterval(S.timerId); stopScroll();
-    $('rec').classList.remove('on'); $('rec').setAttribute('aria-label', 'Mula rakam');
+    $('rec').disabled = true; $('time').textContent = 'Menyiapkan…';
+    try { if (rec.state !== 'inactive') rec.stop(); } catch { S.recErr = true; }
+  }
+  function watchRec(rec) {
+    if (S.rec !== rec) return;
+    const now = performance.now();
+    if (!S.stopAt) {
+      if (rec.state === 'inactive') { S.recErr = true; stopRec(); }        // died by itself
+      else if (now - S.lastData > 6000 && !S.warned) { S.warned = true; toast('Telefon berhenti menghantar video. Tekan stop untuk simpan bahagian yang ada.', 9000); }
+      return;
+    }
+    // stop was asked: wait while data still arrives, 4 s after the last sign of life, 15 s at the very most
+    if (now - Math.max(S.stopAt, S.lastData) > 4000 || now - S.stopAt > 15000) { S.recErr = true; finishRec(rec); }
+  }
+  function recIdle() {
+    $('rec').disabled = false; $('rec').classList.remove('on'); $('rec').setAttribute('aria-label', 'Mula rakam');
     $('topbar').hidden = true; $('back').disabled = false; $('back').style.opacity = 1;
+  }
+  function recCleanup() {
+    if (S.cropStop) { S.cropStop(); S.cropStop = null; }
+    if (S.audioStop) { S.audioStop(); S.audioStop = null; }
+  }
+  function finishRec(rec) {
+    if (!rec || S.rec !== rec) return;   // already ended (late event)
+    const end = S.stopAt || performance.now();
+    const dur = Math.max(0, ((S.recErr && S.lastData < end - 2500 ? S.lastData : end) - S.t0) / 1000);   // a dead recorder: only up to the last data
+    clearInterval(S.timerId); clearInterval(S.watchId); stopScroll(); recIdle();
     S.rec = null;
     // frames actually drawn per second: shown on the review screen so a choppy take is spotted at once
     if (S.fpsCount && dur > 1) { S.res = S.res.replace(/ · .*$/, '') + ' · ' + Math.round(S.fpsCount() / dur) + ' fps'; S.fpsCount = null; }
-    if (S.cropStop) { S.cropStop(); S.cropStop = null; }
-    if (S.audioStop) { S.audioStop(); S.audioStop = null; }
+    recCleanup();
+    if (!S.chunks.length) { wakeOff(); toast('Telefon tak beri apa-apa video untuk rakaman ini. Tutup app lain, restart telefon dan cuba lagi.', 9000); return; }
+    if (S.recErr) toast('Perakam telefon bermasalah. Bahagian yang sempat dirakam diselamatkan, semak dulu sebelum simpan.', 9000);
     const blob = new Blob(S.chunks, { type: S.mime.split(';')[0] || 'video/mp4' }); S.chunks = [];
     // keep the camera open for "Rakam semula": an iPhone that reopens the camera can pick a different,
     // wider camera mode (user saw more of the room on the 2nd take until he refreshed). Same stream = same framing.
@@ -652,7 +693,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     return `rakaman_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${S.ext}`;
   }
   function openReview(blob, dur, at) {
-    S.blob = blob; S.at = at; S.dur = dur; S.small = null; resetSmall();
+    S.blob = blob; S.at = at; S.dur = dur; S.small = null; resetSmall(); $('saveErr').hidden = true;
     if (S.url) URL.revokeObjectURL(S.url);
     S.url = URL.createObjectURL(blob);
     const pv = $('playback'); pv.src = S.url;
@@ -665,10 +706,28 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     show('review');
   }
   $('share').onclick = async () => {
-    const file = new File([S.blob], fileName(S.at), { type: S.blob.type });
+    const blob = S.blob;
+    const file = new File([blob], fileName(S.at), { type: blob.type });
+    // v1.3g: one share sheet at a time, and a failure says why and how to save anyway (it used to be silent
+    // or a short toast). A sheet that never answers must not lock the button: it opens again after 8 s.
+    const btn = $('share'), t0 = performance.now(), unlock = setTimeout(() => { btn.disabled = false; }, 8000);
+    btn.disabled = true; $('saveErr').hidden = true;
     try { await navigator.share({ files: [file], title: file.name }); toast('Dihantar. Kalau pilih Simpan Video, ia ada dalam Galeri.'); }
-    catch (e) { if (e.name !== 'AbortError') toast('Tak dapat buka menu kongsi. Guna "Muat turun fail".'); }
+    catch (e) {
+      // closing the sheet yourself is also an AbortError, but nobody does that within 0.7 s
+      if (e.name !== 'AbortError' || performance.now() - t0 < 700) shareFailed(e, blob);
+    }
+    finally { clearTimeout(unlock); btn.disabled = false; }
   };
+  function shareFailed(e, blob) {
+    const ios = /iPhone|iPad/.test(ua), dl = $('download').textContent.replace(/ \(.*$/, '');
+    $('saveErrT').textContent = 'Menu kongsi tak dapat dibuka. Video anda masih ada.';
+    $('saveErrM').textContent = 'Jangan tutup halaman ini. Tekan "' + dl + '"' + (ios
+      ? ', kemudian buka app Files → Muat Turun, tekan video, tekan ikon kongsi, pilih Simpan Video.'
+      : ', kemudian cari video dalam Galeri atau folder Downloads.');
+    $('saveErrD').textContent = 'Untuk screenshot: ' + (e.name || 'Ralat') + ' · ' + fmtMB(blob.size) + ' · ' + fmtTime(S.dur) + ' · ' + (blob.type || '-') + (e.message ? ' · ' + String(e.message).slice(0, 120) : '');
+    $('saveErr').hidden = false; $('saveErr').scrollIntoView({ block: 'nearest' });
+  }
   $('download').onclick = () => {
     const a = document.createElement('a'); a.href = S.url; a.download = fileName(S.at);
     document.body.appendChild(a); a.click(); a.remove();
