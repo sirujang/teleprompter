@@ -194,7 +194,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   <div class="wrap">
     <div class="brand">
       <span class="badge gac" aria-hidden="true">PLT</span>
-      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.3f</span></div></div>
+      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.3g</span></div></div>
       <button class="reload" id="reloadBtn" type="button" aria-label="Muat semula">↻</button>
     </div>
     <p class="sub">Tampal skrip, tekan Mula. Skrip bergulir di atas skrin, dekat kamera, jadi mata nampak pandang penonton. Lepas rakam, anda dapat fail sari kata <b style="color:var(--gold)">.srt</b> sekali. <b style="color:var(--gold)">Tip:</b> berhenti sekejap (setengah saat) antara ayat, supaya caption tepat.</p>
@@ -307,6 +307,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     </div>
     <div class="btns">
       <button class="primary" id="share" type="button">Simpan ke Galeri / Kongsi</button>
+      <div id="saveErr" role="alert" hidden style="border:1px solid #d9a93a;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.5"><b id="saveErrT"></b><div id="saveErrM" style="margin-top:4px"></div><div id="saveErrD" style="margin-top:6px;opacity:.7;font-size:12px"></div></div>
       <button class="secondary" id="download" type="button">Muat turun fail</button>
       <button class="secondary" id="small" type="button" hidden>Buat fail kecil untuk chat</button>
       <p class="sub" id="smallInfo" style="margin:0" hidden></p>
@@ -1129,7 +1130,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   const hasCut = () => !!(S.cutR && S.cutR.length) && canCutVideo();
   const cutName = () => fileName(S.at).replace(/\.(\w+)$/, '_dipotong.mp4');
   function resetFull() {
-    S.full = null; S.fullBusy = false;
+    S.full = null; S.fullBusy = false; $('saveErr').hidden = true;
     $('share').disabled = $('download').disabled = false;
     $('share').textContent = hasCut() ? 'Simpan video dipotong ke Galeri' : 'Simpan ke Galeri / Kongsi';
     $('download').textContent = hasCut() ? 'Muat turun video dipotong' : 'Muat turun fail';
@@ -1154,9 +1155,26 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     if (hasCut() && !S.full) { prepFull($('share')); return; }
     const blob = hasCut() ? S.full : S.blob;
     const file = new File([blob], hasCut() ? cutName() : fileName(S.at), { type: blob.type });
+    // v1.3g: one share sheet at a time, and a failure says why and how to save anyway (it used to be silent
+    // or a short toast). A sheet that never answers must not lock the button: it opens again after 8 s.
+    const btn = $('share'), t0 = performance.now(), unlock = setTimeout(() => { if (!S.fullBusy) btn.disabled = false; }, 8000);
+    btn.disabled = true; $('saveErr').hidden = true;
     try { await navigator.share({ files: [file], title: file.name }); toast('Dihantar. Kalau pilih Simpan Video, ia ada dalam Galeri.'); }
-    catch (e) { if (e.name !== 'AbortError') toast('Tak dapat buka menu kongsi. Guna "Muat turun fail".'); }
+    catch (e) {
+      // closing the sheet yourself is also an AbortError, but nobody does that within 0.7 s
+      if (e.name !== 'AbortError' || performance.now() - t0 < 700) shareFailed(e, blob);
+    }
+    finally { clearTimeout(unlock); if (!S.fullBusy) btn.disabled = false; }
   };
+  function shareFailed(e, blob) {
+    const ios = /iPhone|iPad/.test(ua), dl = $('download').textContent.replace(/ \(.*$/, '');
+    $('saveErrT').textContent = 'Menu kongsi tak dapat dibuka. Video anda masih ada.';
+    $('saveErrM').textContent = 'Jangan tutup halaman ini. Tekan "' + dl + '"' + (ios
+      ? ', kemudian buka app Files → Muat Turun, tekan video, tekan ikon kongsi, pilih Simpan Video.'
+      : ', kemudian cari video dalam Galeri atau folder Downloads.');
+    $('saveErrD').textContent = 'Untuk screenshot: ' + (e.name || 'Ralat') + ' · ' + fmtMB(blob.size) + ' · ' + fmtTime(hasCut() ? keptDur() : S.dur) + ' · ' + (blob.type || '-') + (e.message ? ' · ' + String(e.message).slice(0, 120) : '');
+    $('saveErr').hidden = false; $('saveErr').scrollIntoView({ block: 'nearest' });
+  }
   $('download').onclick = () => {
     if (hasCut() && !S.full) { prepFull($('download')); return; }
     const u = hasCut() ? URL.createObjectURL(S.full) : S.url;
