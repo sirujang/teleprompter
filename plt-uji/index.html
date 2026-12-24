@@ -194,7 +194,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   <div class="wrap">
     <div class="brand">
       <span class="badge gac" aria-hidden="true">PLT</span>
-      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.3g</span></div></div>
+      <div><h1><span>PLT</span> Prompter</h1><div class="by">by Sir Ujang · Pelajar PLT <span style="color:var(--muted);opacity:.7">v1.3h</span></div></div>
       <button class="reload" id="reloadBtn" type="button" aria-label="Muat semula">↻</button>
     </div>
     <p class="sub">Tampal skrip, tekan Mula. Skrip bergulir di atas skrin, dekat kamera, jadi mata nampak pandang penonton. Lepas rakam, anda dapat fail sari kata <b style="color:var(--gold)">.srt</b> sekali. <b style="color:var(--gold)">Tip:</b> berhenti sekejap (setengah saat) antara ayat, supaya caption tepat.</p>
@@ -307,6 +307,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     </div>
     <div class="btns">
       <button class="primary" id="share" type="button">Simpan ke Galeri / Kongsi</button>
+      <div id="audErr" role="alert" hidden style="border:1px solid #e0664f;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.5"><b>Rakaman ini mungkin tiada suara.</b><div id="audErrM" style="margin-top:4px"></div></div>
       <div id="saveErr" role="alert" hidden style="border:1px solid #d9a93a;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.5"><b id="saveErrT"></b><div id="saveErrM" style="margin-top:4px"></div><div id="saveErrD" style="margin-top:6px;opacity:.7;font-size:12px"></div></div>
       <button class="secondary" id="download" type="button">Muat turun fail</button>
       <button class="secondary" id="small" type="button" hidden>Buat fail kecil untuk chat</button>
@@ -710,9 +711,12 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
       const dst = ac.createMediaStreamDestination();
       src.connect(an); src.connect(gain); gain.connect(comp); comp.connect(pre); pre.connect(clip); clip.connect(dst);
       let lvl = 0.06;   // running estimate of the speech peak (linear, 1 = full scale)
+      let clock = -1; S.heard = performance.now();
       const tid = setInterval(() => {
         an.getFloatTimeDomainData(buf); let pk = 0;
         for (let i = 0; i < buf.length; i++) { const a = Math.abs(buf[i]); if (a > pk) pk = a; }
+        if (pk > 1e-5 && ac.currentTime !== clock) S.heard = performance.now();   // a live mic is never exactly silent
+        clock = ac.currentTime;
         if (pk > lvl) lvl = pk;                                  // louder: follow at once
         else if (pk > lvl * 0.25) lvl = Math.max(0.008, lvl * 0.97);   // quieter speech: settle down slowly
         // speech bursts for the SRT: sound above ~15% of the speech peak; gaps under 0.3 s stay inside one burst
@@ -728,13 +732,37 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
       return dst.stream.getAudioTracks()[0];
     } catch { return null; }
   }
+  const micLive = () => !!(S.stream && S.stream.getAudioTracks().some(t => t.readyState === 'live' && !t.muted));
+  // really running = its clock moves (the state alone can say "running" on a dead engine)
+  async function audioRuns(ac) {
+    if (!ac) return false;
+    const t0 = ac.currentTime, end = performance.now() + 1200;
+    while (performance.now() < end) {
+      if (ac.state === 'running' && ac.currentTime > t0) return true;
+      try { ac.resume()?.catch?.(() => {}); } catch {}
+      await new Promise(r => setTimeout(r, 60));
+    }
+    return false;
+  }
+  // let go of the previous take (its copy stays in the phone's storage) so a new take has the memory
+  function freeReview() {
+    const pv = $('playback'); try { pv.pause(); pv.removeAttribute('src'); pv.load(); } catch {}
+    if (S.url) { URL.revokeObjectURL(S.url); S.url = ''; }
+    S.blob = S.small = null; S.full = null;
+  }
   async function startRec() {
     // the audio context must start inside the tap itself (iPhone rule), before anything is awaited
     S.speech = []; S.lv = [];
-    try { S.ac = S.ac || new (window.AudioContext || window.webkitAudioContext)(); S.ac.resume(); } catch { S.ac = null; }
+    // v1.3h: a NEW audio engine every take. The old one was reused, and after an iPhone hiccup it stayed dead: silent take.
+    try { S.ac?.close?.()?.catch?.(() => {}); } catch {}
+    try { S.ac = new (window.AudioContext || window.webkitAudioContext)(); S.ac.resume()?.catch?.(() => {}); } catch { S.ac = null; }
+    freeReview();
+    if (S.stream && !micLive()) stopCamera();   // the mic was taken away (call, Siri, page error): open camera + mic again
     if (!S.stream) { const ok = await openCamera(); if (!ok) return; }
     $('rec').disabled = true;
     await countdown();
+    if (!micLive()) { stopCamera(); if (!await openCamera()) { recIdle(); return; } }
+    if (!await audioRuns(S.ac)) S.ac = null;   // engine not running: record the raw mic instead of silence
     try { beginRec(); }
     catch (e) {   // the phone refused to start its recorder: put the screen back instead of leaving it locked
       S.rec = null; clearInterval(S.timerId); clearInterval(S.watchId); stopScroll(); recCleanup(); recIdle();
@@ -743,7 +771,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   }
   function beginRec() {
     [S.mime, S.ext] = pickMime(); const chunks = S.chunks = [];
-    S.stopAt = 0; S.recErr = false; S.warned = false;
+    S.stopAt = 0; S.recErr = false; S.warned = false; S.heard = 0; S.deadMs = 0; S.audWarned = false;
     const vtrack = cropStream() || S.stream.getVideoTracks()[0];   // 9:16 file; the raw 4:3 camera only if this browser cannot crop
     const atrack = boostAudio() || S.stream.getAudioTracks()[0];   // lifted voice; the raw mic if Web Audio is missing
     const recStream = new MediaStream([vtrack, atrack].filter(Boolean));
@@ -780,6 +808,11 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     if (S.rec !== rec) return;
     const now = performance.now();
     if (!S.stopAt) {
+      if (!micLive() || (S.heard && now - S.heard > 2500)) {
+        S.deadMs += S.deadMs ? 500 : (S.heard ? now - S.heard : 500);
+        try { if (S.ac && S.ac.state !== 'running') S.ac.resume()?.catch?.(() => {}); } catch {}
+        if (!S.audWarned && S.deadMs >= 1500) { S.audWarned = true; toast('⚠ Tiada suara masuk. Tekan stop dan rakam semula.', 12000); }
+      }
       if (rec.state === 'inactive') { S.recErr = true; stopRec(); }        // died by itself
       else if (now - S.lastData > 6000 && !S.warned) { S.warned = true; toast('Telefon berhenti menghantar video. Tekan stop untuk simpan bahagian yang ada.', 9000); }
       return;
@@ -817,8 +850,10 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     const levels = (S.lv || []).map(([t, v]) => [+((t - S.t0) / 1000).toFixed(2), +v.toFixed(2)]).filter(x => x[0] >= 0);
     const take = { segs, starts: (S.starts || []).slice(), texts: (S.sentTexts || []).slice(), levels };
     const bak = { blob, dur, at, mime: S.mime, ext: S.ext, res: S.res, cues, src, take };
-    idb.put(bak).then(ok => ok ? showBackup(bak) : toast('Sandaran gagal (storan telefon mungkin penuh). Simpan video ini sekarang, jangan tutup halaman.', 8000));
+    idb.put(bak).then(ok => ok ? idb.get().then(v => showBackup(v || bak)) : toast('Sandaran gagal (storan telefon mungkin penuh). Simpan video ini sekarang, jangan tutup halaman.', 8000));
+    const dead = Math.round(S.deadMs / 1000);
     openReview(blob, dur, at, cues, src, take);
+    if (dead >= 2) { $('audErrM').textContent = 'Tiada suara masuk selama ' + fmtTime(Math.min(dead, dur)) + '. Main video dan dengar dulu. Kalau senyap, tutup halaman ini, buka semula, kemudian rakam semula.'; $('audErr').hidden = false; }
   }
   $('rec').onclick = () => { if (S.rec) stopRec(); else startRec(); };
   document.addEventListener('visibilitychange', () => {
@@ -832,6 +867,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     return `rakaman_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${S.ext}`;
   }
   function openReview(blob, dur, at, cues, src, take) {
+    $('audErr').hidden = true;
     S.cuesAll = cues || []; S.src = src; S.off = 0;
     S.blob = blob; S.at = at; S.dur = dur; S.small = null; S.full = null;
     S.take = take || null; S.parts = buildParts(take && take.segs, dur); S.until = null;
@@ -1148,6 +1184,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
       toast('Video dipotong siap (' + fmtTime(keptDur()) + '). Tekan sekali lagi untuk simpan.', 4500);
     } catch (e) {
       console.error(e); resetFull();
+      if (!await readable(S.blob)) { shareFailed({ name: 'Potong', message: 'fail tak boleh dibaca' }, S.blob); return; }
       toast('Telefon ini tak dapat potong video. Kemas kini Safari/Chrome dan cuba lagi.', 5000);
     }
   }
@@ -1166,13 +1203,41 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     }
     finally { clearTimeout(unlock); if (!S.fullBusy) btn.disabled = false; }
   };
-  function shareFailed(e, blob) {
+  // Safari can lose a big recording it still lists ("Abort due to error while reading files", 105 MB): test real reads.
+  async function readable(b) {
+    if (!b || !b.size) return false;
+    const go = (async () => { try {
+      for (const at of [0, b.size >> 1, Math.max(0, b.size - 64)]) if (!(await b.slice(at, at + 64).arrayBuffer()).byteLength) return false;
+      return true; } catch { return false; } })();
+    return Promise.race([go, new Promise(r => setTimeout(() => r(false), 5000))]);
+  }
+  // swap in a copy of the take that can be read: the stored backup first, then a fresh copy in memory
+  async function rescueBlob() {
+    const at = S.at, old = S.blob; if (!old) return false;
+    const use = b => { if (S.at !== at) return false; if (S.blob !== old) return true; S.blob = b; if (S.url) URL.revokeObjectURL(S.url); S.url = URL.createObjectURL(b); $('playback').src = S.url; return true; };
+    const v = await idb.get();
+    if (v && v.at === at && v.blob && v.blob.size === old.size && await readable(v.blob)) return use(v.blob);
+    try { return use(new Blob([await old.arrayBuffer()], { type: old.type })); } catch { return false; }
+  }
+  async function shareFailed(e, blob) {
+    const at = S.at; showSaveErr(e, blob, null);
+    let ok;
+    if (hasCut()) {   // the cut copy: copy it again, or make it again from a readable take
+      try { S.full = new Blob([await blob.arrayBuffer()], { type: blob.type }); ok = true; }
+      catch { ok = await readable(S.blob) || await rescueBlob(); if (S.at === at) resetFull(); }
+    } else ok = await rescueBlob();
+    if (S.at === at && !$('review').hidden) showSaveErr(e, blob, ok);
+  }
+  function showSaveErr(e, blob, ok) {   // ok: null = checking, true = a readable copy is ready, false = cannot be read
     const ios = /iPhone|iPad/.test(ua), dl = $('download').textContent.replace(/ \(.*$/, '');
-    $('saveErrT').textContent = 'Menu kongsi tak dapat dibuka. Video anda masih ada.';
-    $('saveErrM').textContent = 'Jangan tutup halaman ini. Tekan "' + dl + '"' + (ios
+    const how = 'tekan "' + dl + '"' + (ios
       ? ', kemudian buka app Files → Muat Turun, tekan video, tekan ikon kongsi, pilih Simpan Video.'
       : ', kemudian cari video dalam Galeri atau folder Downloads.');
-    $('saveErrD').textContent = 'Untuk screenshot: ' + (e.name || 'Ralat') + ' · ' + fmtMB(blob.size) + ' · ' + fmtTime(hasCut() ? keptDur() : S.dur) + ' · ' + (blob.type || '-') + (e.message ? ' · ' + String(e.message).slice(0, 120) : '');
+    $('saveErrT').textContent = ok === null ? 'Menu kongsi gagal. Menyemak video…' : ok ? 'Menu kongsi gagal, tapi video masih boleh dibaca.' : 'Telefon tak dapat membaca video ini sekarang.';
+    $('saveErrM').textContent = ok === null ? 'Tunggu sekejap, jangan tutup halaman ini.'
+      : ok ? 'Tekan butang simpan di atas sekali lagi. Kalau masih gagal, ' + how
+      : 'Tutup halaman ini dan buka semula. Kalau kotak rakaman terakhir keluar, buka rakaman itu dan simpan. Jangan rakam video baru dulu, sebab ia menggantikan sandaran.';
+    $('saveErrD').textContent = 'Untuk screenshot: ' + (e.name || 'Ralat') + ' · ' + fmtMB(blob.size) + (ok === null ? '' : ok ? ' · boleh baca' : ' · tak boleh baca') + ' · ' + fmtTime(hasCut() ? keptDur() : S.dur) + ' · ' + (blob.type || '-') + (e.message ? ' · ' + String(e.message).slice(0, 120) : '');
     $('saveErr').hidden = false; $('saveErr').scrollIntoView({ block: 'nearest' });
   }
   $('download').onclick = () => {
@@ -1181,7 +1246,11 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     const a = document.createElement('a'); a.href = u; a.download = hasCut() ? cutName() : fileName(S.at);
     document.body.appendChild(a); a.click(); a.remove();
     if (u !== S.url) setTimeout(() => URL.revokeObjectURL(u), 60000);
-    toast(/iPhone|iPad/.test(ua) ? 'Disimpan dalam app Files → Muat Turun.' : 'Disimpan dalam folder Downloads.', 4500);
+    const blob = hasCut() ? S.full : S.blob;
+    readable(blob).then(ok => {
+      if (ok) toast(/iPhone|iPad/.test(ua) ? 'Disimpan dalam app Files → Muat Turun.' : 'Disimpan dalam folder Downloads.', 4500);
+      else shareFailed({ name: 'Muat turun', message: 'fail tak boleh dibaca' }, blob);
+    });
   };
   // ---------- small copy for chat uploads (full-quality recording stays as it is) ----------
   // Re-encodes a copy on the phone with WebCodecs: picture 720 wide, bitrate chosen so the file is about
