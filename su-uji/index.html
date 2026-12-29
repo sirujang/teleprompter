@@ -191,7 +191,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   <div class="wrap">
     <div class="brand">
       <span class="badge" aria-hidden="true">SU</span>
-      <div><h1><span>SU</span> Prompter</h1><div class="by">by Sir Ujang · <span style="color:var(--muted);opacity:.7">v1.9 UJIAN</span></div></div>
+      <div><h1><span>SU</span> Prompter</h1><div class="by">by Sir Ujang · <span style="color:var(--muted);opacity:.7">v1.10 UJIAN</span></div></div>
     </div>
     <p class="sub">Tampal skrip, tekan Mula. Skrip bergulir di atas skrin, dekat kamera, jadi mata nampak pandang penonton.</p>
 
@@ -724,8 +724,10 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     const vtrack = cropStream() || S.stream.getVideoTracks()[0];   // 9:16 file; the raw 4:3 camera only if this browser cannot crop
     const atrack = boostAudio() || S.stream.getAudioTracks()[0];   // lifted voice; the raw mic if Web Audio is missing
     const recStream = new MediaStream([vtrack, atrack].filter(Boolean));
+    // iPhone writes about 1.5x what is asked (12 -> 18-19 Mbps, 212 MB for 88 s) and the share menu must hold the whole
+    // file in memory. 5 asked = about 8 written.
     try {
-      S.rec = new MediaRecorder(recStream, { mimeType: S.mime || undefined, videoBitsPerSecond: 12_000_000, audioBitsPerSecond: 192_000 });
+      S.rec = new MediaRecorder(recStream, { mimeType: S.mime || undefined, videoBitsPerSecond: 5_000_000, audioBitsPerSecond: 192_000 });
     } catch { S.rec = new MediaRecorder(recStream); }
     S.mime = S.rec.mimeType || S.mime;
     if (/webm/.test(S.mime)) S.ext = 'webm';
