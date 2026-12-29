@@ -144,6 +144,43 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
 .btns{display:grid;gap:10px}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);transform:translateX(-50%);
   background:#232019;border:1px solid var(--line);border-radius:12px;padding:12px 16px;font-size:14px;max-width:90vw;z-index:20}
+/* ---------- landscape 16:9 ---------- */
+#studio.wide #cam{width:min(100%,calc(100vh * 16 / 9));width:min(100%,calc(100dvh * 16 / 9));aspect-ratio:16/9}
+#turn{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:rgba(13,12,10,.94);z-index:5}
+#turn div{max-width:340px;display:flex;flex-direction:column;gap:14px;font-size:15px;line-height:1.5}
+#turn i{font-style:normal;font-size:54px;line-height:1}
+#flipSide{display:none}
+/* phone held sideways: the lens is at one END of the screen, so the script is a full-height column beside it */
+#studio.side #prompter{height:100%;width:48%;right:auto;padding-top:0;
+  background:linear-gradient(to right,rgba(0,0,0,.8) 0%,rgba(0,0,0,.62) 80%,rgba(0,0,0,0) 100%);
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 12%,#000 88%,transparent 100%);
+          mask-image:linear-gradient(to bottom,transparent 0,#000 12%,#000 88%,transparent 100%)}
+#studio.side #scroller{padding-left:calc(env(safe-area-inset-left,0px) + 20px);padding-right:26px}
+#studio.side #readline{left:env(safe-area-inset-left,0px);right:4px}
+#studio.side #cam{left:auto;right:0;transform:translateY(-50%)}
+#studio.side #cam.mirror{transform:translateY(-50%) scaleX(-1)}
+#studio.side #controls{left:auto;right:0;top:0;bottom:0;width:calc(env(safe-area-inset-right,0px) + 164px);
+  display:flex;flex-direction:column;justify-content:center;gap:10px;padding:6px calc(env(safe-area-inset-right,0px) + 8px) 62px 8px;
+  background:linear-gradient(to left,rgba(0,0,0,.7),rgba(0,0,0,0))}
+#studio.side .side{justify-content:center;gap:8px}
+#studio.side .round{width:44px;height:44px}
+#studio.side #flipSide{display:grid}
+#studio.side #rec{width:70px;height:70px}
+#studio.side #rec span{width:52px;height:52px}
+#studio.side #rec.on span{width:28px;height:28px}
+#studio.side #sizeBar{z-index:2;top:auto;bottom:8px;right:calc(env(safe-area-inset-right,0px) + 8px);width:148px;flex-direction:row-reverse;justify-content:space-between;padding:2px 4px}
+#studio.side #sizeBar button{width:40px;height:40px}
+#studio.side #topbar{left:48%;right:calc(env(safe-area-inset-right,0px) + 164px);bottom:12px}
+#studio.side #pausedTag{right:14px}
+/* lens on the right: the same layout, mirrored */
+#studio.side.lensR #prompter{left:auto;right:0;background:linear-gradient(to left,rgba(0,0,0,.8) 0%,rgba(0,0,0,.62) 80%,rgba(0,0,0,0) 100%)}
+#studio.side.lensR #scroller{padding-left:26px;padding-right:calc(env(safe-area-inset-right,0px) + 20px)}
+#studio.side.lensR #readline{left:4px;right:env(safe-area-inset-right,0px)}
+#studio.side.lensR #cam{right:auto;left:0}
+#studio.side.lensR #controls{right:auto;left:0;width:calc(env(safe-area-inset-left,0px) + 164px);padding:6px 8px 62px calc(env(safe-area-inset-left,0px) + 8px);
+  background:linear-gradient(to right,rgba(0,0,0,.7),rgba(0,0,0,0))}
+#studio.side.lensR #sizeBar{right:auto;left:calc(env(safe-area-inset-left,0px) + 8px)}
+#studio.side.lensR #topbar{right:48%;left:calc(env(safe-area-inset-left,0px) + 164px)}
 @media (prefers-reduced-motion:reduce){#timer i{animation:none}#rec span{transition:none}}
 </style>
 </head>
@@ -154,7 +191,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   <div class="wrap">
     <div class="brand">
       <span class="badge" aria-hidden="true">SU</span>
-      <div><h1><span>SU</span> Prompter</h1><div class="by">by Sir Ujang · <span style="color:var(--muted);opacity:.7">v1.8</span></div></div>
+      <div><h1><span>SU</span> Prompter</h1><div class="by">by Sir Ujang · <span style="color:var(--muted);opacity:.7">v1.9</span></div></div>
     </div>
     <p class="sub">Tampal skrip, tekan Mula. Skrip bergulir di atas skrin, dekat kamera, jadi mata nampak pandang penonton.</p>
 
@@ -189,6 +226,15 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
       <div class="row" style="grid-template-columns:1fr"><input id="speed" type="range" min="1" max="10" step="1" value="4"></div>
     </div>
 
+    <div>
+      <label class="cap">Bentuk video</label>
+      <div class="toggles" role="group" aria-label="Bentuk video" style="margin-top:8px">
+        <button class="chip" id="fmtTall" type="button">Menegak 9:16</button>
+        <button class="chip" id="fmtWide" type="button">Landscape 16:9</button>
+      </div>
+      <p class="sub" id="fmtNote" style="margin:8px 0 0" hidden>Tekan Mula, kemudian pusing telefon melintang. Matikan kunci putaran (Portrait Lock) dulu.</p>
+    </div>
+
     <div class="toggles" role="group" aria-label="Pilihan">
       <button class="chip" id="optCount" type="button" aria-pressed="true">Kiraan 3-2-1</button>
       <button class="chip" id="optMirror" type="button" aria-pressed="true">Cermin skrin</button>
@@ -219,6 +265,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     <div class="side">
       <button class="round" id="back" type="button" aria-label="Kembali ke skrip">✕</button>
       <button class="round" id="restart" type="button" aria-label="Gulir semula dari awal">↺</button>
+      <button class="round" id="flipSide" type="button" aria-label="Pindah skrip ke sebelah lagi">⇄</button>
     </div>
     <button id="rec" type="button" aria-label="Mula rakam"><span></span></button>
     <div class="side right">
@@ -227,6 +274,12 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
       <button class="round" id="faster" type="button" aria-label="Laju">+</button>
     </div>
   </div>
+  <div id="turn" hidden><div>
+    <i aria-hidden="true">⟲</i>
+    <b style="font-size:18px">Pusing telefon melintang</b>
+    <span>Kalau skrin tak ikut berpusing, buka Control Center dan matikan kunci putaran (Portrait Lock).</span>
+    <button class="secondary" id="turnBack" type="button">Kembali ke skrip</button>
+  </div></div>
   <div id="camErr" hidden><div>
     <b style="font-size:18px">Kamera tak dapat dibuka</b>
     <span id="camErrMsg"></span>
@@ -280,7 +333,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   // ---------- state ----------
   const S = {
     script: store.get('script', SAMPLE), size: store.get('size', 34), speed: store.get('speed', 4),
-    countdown: store.get('countdown', true), mirror: store.get('mirror', true), back: store.get('back', false),
+    countdown: store.get('countdown', true), mirror: store.get('mirror', true), back: store.get('back', false), wide: store.get('wide', false), lensFlip: store.get('lensFlip', false),
     stream: null, rec: null, chunks: [], mime: '', ext: 'mp4', blob: null, url: null,
     y: 0, running: false, paused: false, last: 0, t0: 0, timerId: 0, wake: null, res: ''
   };
@@ -377,6 +430,13 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   }
   bindChip('optCount', 'countdown'); bindChip('optMirror', 'mirror'); bindChip('optCam', 'back');
 
+  // picture shape: 9:16 (default) or 16:9
+  function setWide(v) {
+    S.wide = v; store.set('wide', v);
+    $('fmtTall').setAttribute('aria-pressed', !v); $('fmtWide').setAttribute('aria-pressed', v); $('fmtNote').hidden = !v;
+  }
+  $('fmtTall').onclick = () => setWide(false); $('fmtWide').onclick = () => setWide(true); setWide(S.wide);
+
   // opened inside WhatsApp / Instagram / TikTok / Facebook: camera usually blocked
   const ua = navigator.userAgent;
   if (/FBAN|FBAV|Instagram|musical_ly|Bytedance|TikTok|Line\/|WhatsApp|Messenger/i.test(ua)) $('inapp').hidden = false;
@@ -408,14 +468,25 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
 
   // ---------- prompter ----------
   const scroller = $('scroller'), prompter = $('prompter'), readline = $('readline');
+  const touch = matchMedia('(pointer: coarse)').matches || /iPhone|iPad|Android/.test(ua);
+  const lineAt = () => $('studio').classList.contains('side') ? 0.42 : 0.32;   // reading line, share of the script area's height
+  function shapeStudio() {
+    const st = $('studio').classList, W = innerWidth, H = innerHeight;
+    const side = S.wide && touch && W > H && H < 600;
+    // window.orientation 90 = phone turned to the left, its top (the lens) is on the left; -90 = on the right
+    st.toggle('wide', S.wide); st.toggle('side', side); st.toggle('lensR', side && (window.orientation === -90) !== S.lensFlip);
+    $('turn').hidden = !(S.wide && touch && H > W) || !!S.rec;
+  }
+  $('flipSide').onclick = () => { S.lensFlip = !S.lensFlip; store.set('lensFlip', S.lensFlip); shapeStudio(); };
   function layoutPrompter(keep) {
+    shapeStudio();
     // keep = true: same place in the script after a size change (by share of the script read so far)
     const share = keep && scroller.scrollHeight ? S.y / Math.max(1, scroller.scrollHeight - prompter.clientHeight) : 0;
     scroller.innerHTML = '';
     const paras = S.script.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
     for (const p of (paras.length ? paras : ['(Tiada skrip)'])) { const el = document.createElement('p'); el.textContent = p.replace(/\s*\n\s*/g, ' '); scroller.appendChild(el); }
     scroller.style.fontSize = S.size + 'px';
-    const h = prompter.clientHeight, lineY = Math.round(h * 0.32);
+    const h = prompter.clientHeight, lineY = Math.round(h * lineAt());
     readline.style.top = lineY + 'px';
     scroller.style.paddingTop = lineY - S.size * 0.69 + 'px';   // the first line's middle sits on the reading arrows
     scroller.style.paddingBottom = h + 'px';                     // last line can scroll past the line
@@ -435,7 +506,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     if (!S.running) return;
     const dt = Math.min(0.1, (now - S.last) / 1000); S.last = now;
     if (!S.paused) {
-      const max = scroller.scrollHeight - prompter.clientHeight * 0.32 - S.size;
+      const max = scroller.scrollHeight - prompter.clientHeight * lineAt() - S.size;
       S.y = Math.min(max, S.y + pxPerSec() * dt); applyY();
     }
     requestAnimationFrame(tick);
@@ -490,8 +561,11 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     // if the camera came back in another mode than the first time (e.g. after the page was in the background),
     // ask for the first mode again so every take has the same view
     const first = S.firstCam && S.firstCam[S.back ? 'b' : 'f'];
-    if (first && (st.width !== first.width || st.height !== first.height)) {
-      try { await vt.applyConstraints({ width: { exact: first.width }, height: { exact: first.height }, frameRate: { ideal: 30, max: 30 } }); st = vt.getSettings(); } catch {}
+    // (the same mode with the phone turned gives the two numbers swapped: that is not another mode)
+    const swap = first && st.width && (first.width > first.height) !== (st.width > st.height);
+    const fw = first && (swap ? first.height : first.width), fh = first && (swap ? first.width : first.height);
+    if (first && (st.width !== fw || st.height !== fh)) {
+      try { await vt.applyConstraints({ width: { exact: fw }, height: { exact: fh }, frameRate: { ideal: 30, max: 30 } }); st = vt.getSettings(); } catch {}
     }
     if (st.width && st.height) { S.firstCam = S.firstCam || {}; S.firstCam[S.back ? 'b' : 'f'] = S.firstCam[S.back ? 'b' : 'f'] || { width: st.width, height: st.height }; }
     S.res = st.width && st.height ? st.width + '×' + st.height : '';
@@ -509,8 +583,11 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     await openCamera(); wakeOn();
   };
   $('camRetry').onclick = openCamera;
-  $('camBack').onclick = $('back').onclick = () => { if (S.rec) return; stopScroll(); stopCamera(); wakeOff(); show('setup'); };
-  window.addEventListener('resize', () => { if (!$('studio').hidden && !S.running) layoutPrompter(); });
+  $('camBack').onclick = $('turnBack').onclick = $('back').onclick = () => { if (S.rec) return; stopScroll(); stopCamera(); wakeOff(); show('setup'); };
+  window.addEventListener('resize', () => { if ($('studio').hidden) return;
+    if (!S.running) layoutPrompter();
+    else if (S.wide && innerWidth !== S.layW) layoutPrompter(true);   // turned over while recording: same place in the script
+    S.layW = innerWidth; });
 
   // ---------- recording ----------
   function pickMime() {
@@ -531,8 +608,8 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
   function cropStream() {
     const cam = $('cam'), vw = cam.videoWidth, vh = cam.videoHeight;
     if (!vw || !vh || !HTMLCanvasElement.prototype.captureStream) return null;
-    let cw = vw, ch = vh;
-    if (vw / vh > 9 / 16) cw = Math.round(vh * 9 / 16 / 2) * 2; else ch = Math.round(vw * 16 / 9 / 2) * 2;
+    let cw = vw, ch = vh; const R = S.wide ? 16 / 9 : 9 / 16;
+    if (vw / vh > R) cw = Math.round(vh * R / 2) * 2; else ch = Math.round(vw / R / 2) * 2;
     if (cw === vw && ch === vh) return null;   // already 9:16: record the camera as it is
     const c = document.createElement('canvas'); c.width = cw; c.height = ch;
     c.style.cssText = 'position:fixed;left:-10000px;top:0;width:2px;height:2px;pointer-events:none';
@@ -544,7 +621,12 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     const vs = c.captureStream(0), vtr = vs.getVideoTracks()[0];
     const push = () => { if (vtr.requestFrame) vtr.requestFrame(); };
     let on = true, n = 0, tid = 0, vid = 0;
-    const draw = () => { g.drawImage(cam, sx, sy, cw, ch, 0, 0, cw, ch); push(); n++; };
+    const draw = () => {
+      const w = cam.videoWidth, h = cam.videoHeight;
+      if (S.wide && w && (w !== vw || h !== vh)) {   // phone turned during the take: keep filling the same frame, never stretched
+        const k = Math.min(w / cw, h / ch); g.drawImage(cam, (w - cw * k) / 2, (h - ch * k) / 2, cw * k, ch * k, 0, 0, cw, ch);
+      } else g.drawImage(cam, sx, sy, cw, ch, 0, 0, cw, ch);
+      push(); n++; };
     if (cam.requestVideoFrameCallback && vtr.requestFrame) {
       const loop = () => { if (!on) return; draw(); vid = cam.requestVideoFrameCallback(loop); };
       vid = cam.requestVideoFrameCallback(loop);
@@ -716,7 +798,15 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     openReview(blob, dur, at);
     if (dead >= 2) { $('audErrM').textContent = 'Tiada suara masuk selama ' + fmtTime(Math.min(dead, dur)) + '. Main video dan dengar dulu. Kalau senyap, tutup halaman ini, buka semula, kemudian rakam semula.'; $('audErr').hidden = false; }
   }
-  $('rec').onclick = () => { if (S.rec) stopRec(); else startRec(); };
+  $('rec').onclick = async () => {
+    if (S.rec) return stopRec();
+    const cam = $('cam');
+    if (S.wide && cam.videoWidth && cam.videoWidth < cam.videoHeight) {   // screen is sideways but the camera still sends an upright picture
+      $('rec').disabled = true; stopCamera(); await openCamera(); $('rec').disabled = false;
+      toast('Kamera disusun semula untuk landscape. Tekan rakam sekali lagi.', 5000); return;
+    }
+    startRec();
+  };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && S.rec) { stopRec(); toast('Rakaman dihentikan sebab skrin bertukar app.'); }
     else if (document.hidden && !$('review').hidden) stopCamera();   // left the app from the review screen: free the camera
@@ -735,7 +825,7 @@ textarea{width:100%;min-height:38vh;resize:vertical;border-radius:16px;border:1p
     const pv = $('playback'); pv.src = S.url;
     $('fDur').textContent = fmtTime(dur); $('fSize').textContent = fmtMB(blob.size);
     $('fFmt').textContent = S.ext.toUpperCase(); $('fRes').textContent = S.res || '–'; $('fResWrap').hidden = !S.res;
-    const m = /(\d+)×(\d+)/.exec(S.res || ''); $('wideHint').hidden = !(m && +m[1] / +m[2] > 0.6);   // wider than 9:16
+    const m = /(\d+)×(\d+)/.exec(S.res || ''); $('wideHint').hidden = !(m && +m[1] / +m[2] > 0.6 && Math.abs(+m[1] / +m[2] - 16 / 9) > 0.02);   // wider than 9:16
     const file = new File([blob], fileName(at), { type: blob.type });
     const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
     $('share').hidden = !canShare; $('shareHint').hidden = !canShare;
